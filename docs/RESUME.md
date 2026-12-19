@@ -2,11 +2,11 @@
 
 Start here after time away. Setup and commands are in [`SETUP.md`](SETUP.md).
 
-_Last updated: 2026-12-19 (C2-01)._
+_Last updated: 2026-12-19 (C2-02)._
 
 ## Current status
 
-C2-00 (scaffold) and C2-01 (`DraftTools::ScoringRules`, a library class; see ADR 0002). **There is no app to run yet**, so setup ends at passing specs.
+C2-00 (scaffold), C2-01 (`DraftTools::ScoringRules`, ADR 0002) and C2-02 (`DraftTools::RescoreHistory`, ADR 0003) are library classes. **There is no app to run yet**, so setup ends at passing specs.
 Getting it running on a clean machine from this file is carried over to C2-05 (#6).
 
 ## Next issues
@@ -17,8 +17,7 @@ All are on GitHub: <https://github.com/BryceARich/draft_tools/issues>.
 
 | Issue | Waits on |
 |---|---|
-| C2-02 Rescore history (#3) | #2, `sports_ingest` M4-03 |
-| C2-03 Projection blend (#4) | #3, `sports_ingest` M4-04 |
+| C2-03 Projection blend (#4) | `sports_ingest` M4-04 |
 | C2-04 Value over replacement (#5) | #4 |
 | C2-05 Draft board UI (#6), C2-07 Hockey categories vs. points (#8) | #5 |
 | C2-06 Mock draft board (#7) | #6 |

@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 require "sports_ingest/espn"
+require "sports_ingest/nhl"
 
 # Fantasy draft tools built on +sports_ingest+.
 module DraftTools
   require_relative "draft_tools/scoring_rules"
+  require_relative "draft_tools/rescore_history"
 end

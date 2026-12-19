@@ -14,3 +14,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `DraftTools::ScoringRules` (C2-01): scoring rules from ESPN league settings, saved and loaded as
   JSON keyed by stat abbreviation, with `#diff` to compare two rule sets.
   The app now depends on `sports_ingest` from GitHub. ADR 0002.
+- `DraftTools::RescoreHistory` (C2-02): last N seasons (default 3) of actual ESPN stat lines scored
+  under a `ScoringRules`. Hockey takes the stats the NHL publishes from the NHL API, and only the
+  rest (hits, blocks, faceoffs) from ESPN. ADR 0003.

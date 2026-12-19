@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** plan, plus `DraftTools::ScoringRules` (C2-01) in `lib/`. When code lands and differs, update this file in the
+> **Status:** plan, plus `ScoringRules` (C2-01) and `RescoreHistory` (C2-02) in `lib/`. When code lands and differs, update this file in the
 > same PR.
 
 ```mermaid
@@ -19,6 +19,8 @@ flowchart LR
   cache or match players itself.
 - **Scoring rules** (`lib/draft_tools/scoring_rules.rb`) come from ESPN league settings or a JSON file,
   keyed by ESPN stat abbreviation. `#diff` compares two.
+- **Rescored history** (`lib/draft_tools/rescore_history.rb`) scores the last N seasons' raw stat lines
+  under the rules ([ADR 0003](adr/0003-rescore-history.md)).
 - **Values** depend on league size and roster slots. Whether hockey also needs categories valuation
   is open (C2-07).
 - **Output** that includes licensed data stays outside the repo
