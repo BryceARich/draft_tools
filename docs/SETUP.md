@@ -30,6 +30,7 @@ on the pre-commit licensed-data guard. There is no app to start yet ([`RESUME.md
 |---|---|
 | `README.md` | Index of the docs |
 | `CLAUDE.md`, `CONTRIBUTING.md` | Rules and workflow |
+| `lib/` | `DraftTools` code (`scoring_rules.rb`) |
 | `docs/` | RESUME, SETUP, ARCHITECTURE, ADRs; one file per topic |
 | `.github/` | Issue and PR templates, CODEOWNERS, CI |
 | `script/licensed-data-guard`, `.githooks/` | Licensed-data guard and its hook |

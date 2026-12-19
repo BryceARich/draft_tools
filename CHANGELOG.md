@@ -11,3 +11,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   licensed-data guard (script, pre-commit hook, CI) copied from `sports_ingest`. ADR 0001 (C2-00).
 - `/spawn_unblocked` and `script/claude/ready-issues`, adapted from `sports_ingest`: start a Claude
   session for each issue whose blockers, here or in another repo, have closed.
+- `DraftTools::ScoringRules` (C2-01): scoring rules from ESPN league settings, saved and loaded as
+  JSON keyed by stat abbreviation, with `#diff` to compare two rule sets.
+  The app now depends on `sports_ingest` from GitHub. ADR 0002.

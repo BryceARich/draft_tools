@@ -2,11 +2,11 @@
 
 Start here after time away. Setup and commands are in [`SETUP.md`](SETUP.md).
 
-_Last updated: 2026-11-24 (C2-00)._
+_Last updated: 2026-12-19 (C2-01)._
 
 ## Current status
 
-C2-00 (this scaffold) only. **There is no app to run yet**, so setup ends at passing specs.
+C2-00 (scaffold) and C2-01 (`DraftTools::ScoringRules`, a library class; see ADR 0002). **There is no app to run yet**, so setup ends at passing specs.
 Getting it running on a clean machine from this file is carried over to C2-05 (#6).
 
 ## Next issues
@@ -17,7 +17,6 @@ All are on GitHub: <https://github.com/BryceARich/draft_tools/issues>.
 
 | Issue | Waits on |
 |---|---|
-| C2-01 Scoring rules JSON (#2) | `sports_ingest` M4-02 |
 | C2-02 Rescore history (#3) | #2, `sports_ingest` M4-03 |
 | C2-03 Projection blend (#4) | #3, `sports_ingest` M4-04 |
 | C2-04 Value over replacement (#5) | #4 |
@@ -49,8 +48,8 @@ replaces its text with the real command.
    Bad or expired cookies on a private league raise `SportsIngest::AuthError`.
 2. **Take a snapshot** _(pending: `sports_ingest` M7-01)_. Write the player pool, stats, projections
    and league settings to a dated folder **outside this repo**. It can hold licensed data.
-3. **Load the scoring rules** _(pending: C2-01)_. From ESPN league settings or the rules JSON. Check
-   the result against ESPN's scoring page.
+3. **Load the scoring rules.** `DraftTools::ScoringRules.from_settings(...)` from ESPN league
+   settings, or `.from_json(...)` from a saved file; save with `#to_json`. `saved.diff(espn_rules)` should be `{}`. Check the result against ESPN's scoring page.
 4. **Run a mock draft** _(pending: C2-05, C2-06)_. Do one from the snapshot with the network off
    (`sports_ingest` M7-02) before draft day.
 
