@@ -17,6 +17,13 @@ points, so last year's league rules can't leak into the totals.
   per-stat breakdown).
 - The lookback is `DEFAULT_LOOKBACK = 3`, overridable per call with `last:` or `seasons:`. The
   library's limit on how far ESPN keeps data, and its `NotFound` error, pass through.
+- **Hockey takes what the NHL publishes from the NHL**, the canonical source, not ESPN. `from_pool`
+  with `nhl:` (`NHL::SeasonStats`) and `player_map:` (`ESPN::PlayerMap`) joins each ESPN line to the
+  NHL's regular-season row by canonical ID and overrides the stats in `NHL_FIELDS` (goals, assists,
+  plus/minus, PIM, power-play and short-handed totals, GWG, shots, goalie wins, saves and so on). PPA,
+  SHA and saves are derived from NHL totals. Hits, blocks, faceoff counts and similar stay ESPN's
+  because the NHL's summary tables don't carry them. A player the map can't match keeps ESPN's
+  numbers, and `Season#source` says which (`:nhl` or `:espn`). Football is ESPN-only.
 - Stat IDs the library can't name are left out of the total. Rules can't score them anyway, because
   `ScoringRules` raises on an unnamed scored ID.
 - Lines for a different game than the rules raise `ArgumentError`.
@@ -28,6 +35,8 @@ points, so last year's league rules can't leak into the totals.
 - **Use ESPN's own applied points.** They reflect the league's old rules, not this year's.
 - **A persisted lookback setting now.** There is no app or settings store yet (C2-05); a constant
   and a keyword suffice.
+- **ESPN for all hockey stats.** Simpler, but ESPN's player pool is a derived copy of the NHL's.
+- **NHL only.** Can't score hits, blocks or faceoffs, which many leagues use.
 
 ## Consequences
 

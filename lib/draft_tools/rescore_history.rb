@@ -28,7 +28,21 @@ module DraftTools
     #   @return [Float] total fantasy points under the rules
     # @!attribute [r] by_stat
     #   @return [Hash{String => Float}] stat abbreviation => points it contributed (nonzero only)
-    Season = Struct.new(:player_id, :full_name, :season, :points, :by_stat, keyword_init: true)
+    # @!attribute [r] source
+    #   @return [Symbol] +:espn+ (every stat from ESPN) or +:nhl+ (stats the NHL publishes taken
+    #     from the NHL, the rest from ESPN)
+    Season = Struct.new(:player_id, :full_name, :season, :points, :by_stat, :source, keyword_init: true)
+
+    # NHL season-table fields that stand in for ESPN's hockey stats, by ESPN abbreviation. The NHL
+    # is the canonical source (ADR 0003), so these replace ESPN's numbers. Anything it doesn't
+    # publish (hits, blocks, faceoff counts, shifts) stays ESPN's.
+    NHL_FIELDS = {
+      "GP" => :games_played, "G" => :goals, "A" => :assists, "PTS" => :points, "+/-" => :plus_minus,
+      "PIM" => :pim, "PPG" => :power_play_goals, "PPP" => :power_play_points, "SHG" => :shorthanded_goals,
+      "SHP" => :shorthanded_points, "GWG" => :game_winning_goals, "SOG" => :shots,
+      "GS" => :games_started, "W" => :wins, "L" => :losses, "OTL" => :ot_losses, "SO" => :shutouts,
+      "GA" => :goals_against, "SA" => :shots_against, "MIN" => :toi_seconds
+    }.freeze
 
     # @return [ScoringRules]
     attr_reader :rules
@@ -44,10 +58,16 @@ module DraftTools
     # @param slot [String, nil] a lineup slot whose scoring override applies, such as +"D/ST"+
     # @return [Hash{String => Float}] stat abbreviation => points; stats the rules don't score are left out
     def score_stats(stats, slot: nil)
-      stats.each_with_object({}) do |(id, value), by_stat|
-        abbrev = SportsIngest::ESPN::Read::StatIds.abbrev(rules.game, id.to_i)
-        next unless abbrev
+      score_abbrevs(abbrev_values(stats), slot: slot)
+    end
 
+    # Scores values already keyed by stat abbreviation.
+    #
+    # @param values [Hash{String => Numeric}] abbreviation => value
+    # @param slot [String, nil]
+    # @return [Hash{String => Float}] abbreviation => points, nonzero only
+    def score_abbrevs(values, slot: nil)
+      values.each_with_object({}) do |(abbrev, value), by_stat|
         points = value.to_f * rules.points(abbrev, slot: slot)
         by_stat[abbrev] = points unless points.zero?
       end
@@ -56,28 +76,86 @@ module DraftTools
     # Rescores player stat lines.
     #
     # @param lines [Array<SportsIngest::ESPN::Read::PlayerStats>]
+    # @param nhl_lines [Hash{Array(Integer, Integer) => SportsIngest::NHL::SeasonTotal}, nil]
+    #   NHL rows by +[ESPN player ID, season]+, from {#nhl_index}; hockey only
     # @return [Array<Season>] in the order given
     # @raise [ArgumentError] if a line is for a different game than the rules
-    def rescore(lines)
+    def rescore(lines, nhl_lines: nil)
       lines.map do |line|
         raise ArgumentError, "#{line.full_name} is #{line.game}, rules are #{rules.game}" unless line.game == rules.game
 
-        by_stat = score_stats(line.stats)
+        values = abbrev_values(line.stats)
+        source = :espn
+        if (nhl = nhl_lines && nhl_lines[[line.player_id, line.season]])
+          values = values.merge(nhl_values(nhl))
+          source = :nhl
+        end
+        by_stat = score_abbrevs(values)
         Season.new(player_id: line.player_id, full_name: line.full_name, season: line.season,
-          points: by_stat.values.sum, by_stat: by_stat)
+          points: by_stat.values.sum, by_stat: by_stat, source: source)
       end
     end
 
-    # Fetches the last +last+ seasons' actual stats and rescores them.
+    # Fetches the last +last+ seasons' actual stats and rescores them. For hockey, pass +nhl+ and
+    # +player_map+ so the stats the NHL publishes come from the NHL, not ESPN.
     #
     # @param pool [SportsIngest::ESPN::Read::PlayerPool] for the same game as the rules
     # @param last [Integer] how many seasons back; {DEFAULT_LOOKBACK} by default
     # @param seasons [Array<Integer>, nil] start years; overrides +last+
+    # @param nhl [SportsIngest::NHL::SeasonStats, nil] hockey: the canonical season tables
+    # @param player_map [SportsIngest::ESPN::PlayerMap, nil] hockey: joins ESPN players to NHL IDs;
+    #   required with +nhl+
     # @return [Array<Season>] by season, oldest first
-    # @raise [ArgumentError] for a bad +last+ or a game mismatch
+    # @raise [ArgumentError] for a bad +last+, a game mismatch, or +nhl+ without +player_map+
     # @raise [SportsIngest::ESPN::Read::NotFound] if ESPN keeps no data for a season
-    def from_pool(pool, last: DEFAULT_LOOKBACK, seasons: nil)
-      rescore(seasons ? pool.actual_stats(seasons: seasons) : pool.actual_stats(last: last))
+    def from_pool(pool, last: DEFAULT_LOOKBACK, seasons: nil, nhl: nil, player_map: nil)
+      raise ArgumentError, "nhl needs a player_map" if nhl && !player_map
+      raise ArgumentError, "NHL stats are for hockey rules" if nhl && rules.game != :hockey
+
+      lines = seasons ? pool.actual_stats(seasons: seasons) : pool.actual_stats(last: last)
+      return rescore(lines) unless nhl
+
+      rescore(lines, nhl_lines: nhl_index(lines, nhl, player_map))
+    end
+
+    # Joins ESPN lines to the NHL's regular-season rows by canonical player ID. A player the map
+    # can't match keeps ESPN's numbers (the +source+ on the result says so).
+    #
+    # @param lines [Array<SportsIngest::ESPN::Read::PlayerStats>]
+    # @param nhl [SportsIngest::NHL::SeasonStats]
+    # @param player_map [SportsIngest::ESPN::PlayerMap]
+    # @return [Hash{Array(Integer, Integer) => SportsIngest::NHL::SeasonTotal}] by +[ESPN player ID, season]+
+    def nhl_index(lines, nhl, player_map)
+      years = lines.map(&:season).uniq
+      rows = (nhl.skaters(seasons: years) + nhl.goalies(seasons: years))
+        .to_h { |row| [[row.player_id.to_s, row.stats.season], row] }
+      lines.zip(player_map.match_all(lines)).each_with_object({}) do |(line, match), index|
+        next unless match.matched?
+
+        row = rows[[match.ref.canonical_id.to_s, line.season]]
+        index[[line.player_id, line.season]] = row if row
+      end
+    end
+
+    private
+
+    # ESPN stat IDs => abbreviations; IDs the library has no name for are dropped.
+    def abbrev_values(stats)
+      stats.each_with_object({}) do |(id, value), values|
+        abbrev = SportsIngest::ESPN::Read::StatIds.abbrev(rules.game, id.to_i)
+        values[abbrev] = value if abbrev
+      end
+    end
+
+    # The NHL's values by ESPN abbreviation, including the stats ESPN derives from them
+    # (power-play and short-handed assists, saves).
+    def nhl_values(row)
+      stat = row.stats
+      values = NHL_FIELDS.to_h { |abbrev, field| [abbrev, stat.public_send(field)] }.compact
+      values["PPA"] = values["PPP"] - values["PPG"] if values["PPP"] && values["PPG"]
+      values["SHA"] = values["SHP"] - values["SHG"] if values["SHP"] && values["SHG"]
+      values["SV"] = values["SA"] - values["GA"] if values["SA"] && values["GA"]
+      values
     end
   end
 end
