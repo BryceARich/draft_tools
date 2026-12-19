@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** plan only; no app code exists. When code lands and differs, update this file in the
+> **Status:** plan, plus `DraftTools::ScoringRules` (C2-01) in `lib/`. When code lands and differs, update this file in the
 > same PR.
 
 ```mermaid
@@ -17,10 +17,13 @@ flowchart LR
 
 - **Input** comes only from `sports_ingest`, live or from a snapshot. This repo doesn't fetch,
   cache or match players itself.
-- **Scoring rules** come from ESPN league settings or a JSON file shaped like the ScoringSystem tab.
+- **Scoring rules** (`lib/draft_tools/scoring_rules.rb`) come from ESPN league settings or a JSON file
+  shaped like the ScoringSystem tab, and are keyed by ESPN stat abbreviation. `#diff` compares two.
 - **Values** depend on league size and roster slots. Whether hockey also needs categories valuation
   is open (C2-07).
 - **Output** that includes licensed data stays outside the repo
   ([ADR 0001](adr/0001-scaffold-and-licensed-data-guard.md)).
 
-Not decided yet: the UI technology (C2-05) and how the app depends on the gem (C2-01).
+- **The gem** is a git dependency on `sports_ingest` `main`, locked in `Gemfile.lock` ([ADR 0002](adr/0002-scoring-rules-json-and-gem-dependency.md)).
+
+Not decided yet: the UI technology (C2-05).

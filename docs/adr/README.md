@@ -7,3 +7,4 @@ Each file records one decision that had real alternatives. Copy
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-scaffold-and-licensed-data-guard.md) | Mirror the library's docs layout and copy its licensed-data guard | Proposed |
+| [0002](0002-scoring-rules-json-and-gem-dependency.md) | Key scoring rules by ESPN abbreviation; depend on the gem from GitHub | Proposed |
