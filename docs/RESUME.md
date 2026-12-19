@@ -2,7 +2,7 @@
 
 Start here after time away. Setup and commands are in [`SETUP.md`](SETUP.md).
 
-_Last updated: 2026-12-19 (C2-02)._
+_Last updated: 2026-12-19 (C2-08)._
 
 ## Current status
 
