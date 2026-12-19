@@ -17,8 +17,8 @@ flowchart LR
 
 - **Input** comes only from `sports_ingest`, live or from a snapshot. This repo doesn't fetch,
   cache or match players itself.
-- **Scoring rules** (`lib/draft_tools/scoring_rules.rb`) come from ESPN league settings or a JSON file
-  shaped like the ScoringSystem tab, and are keyed by ESPN stat abbreviation. `#diff` compares two.
+- **Scoring rules** (`lib/draft_tools/scoring_rules.rb`) come from ESPN league settings or a JSON file,
+  keyed by ESPN stat abbreviation. `#diff` compares two.
 - **Values** depend on league size and roster slots. Whether hockey also needs categories valuation
   is open (C2-07).
 - **Output** that includes licensed data stays outside the repo

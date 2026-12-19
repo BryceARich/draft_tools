@@ -49,8 +49,7 @@ replaces its text with the real command.
 2. **Take a snapshot** _(pending: `sports_ingest` M7-01)_. Write the player pool, stats, projections
    and league settings to a dated folder **outside this repo**. It can hold licensed data.
 3. **Load the scoring rules.** `DraftTools::ScoringRules.from_settings(...)` from ESPN league
-   settings, or `.from_scoring_system(...)` from a JSON file shaped like the ScoringSystem tab; save
-   with `#to_json`. `tab_rules.diff(espn_rules)` should be `{}`. Check the result against ESPN's scoring page.
+   settings, or `.from_json(...)` from a saved file; save with `#to_json`. `saved.diff(espn_rules)` should be `{}`. Check the result against ESPN's scoring page.
 4. **Run a mock draft** _(pending: C2-05, C2-06)_. Do one from the snapshot with the network off
    (`sports_ingest` M7-02) before draft day.
 

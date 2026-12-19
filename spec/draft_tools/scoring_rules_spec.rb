@@ -38,29 +38,14 @@ RSpec.describe DraftTools::ScoringRules do
     expect { described_class.from_json('{"game":"curling","scoring":{}}') }.to raise_error(described_class::Error)
   end
 
-  describe ".from_scoring_system" do
-    let(:tab) { {"CMP" => 0, "Y/A" => 0, "PassingYDS" => 0.04, "PassingTD" => 4, "PassingINT" => -2, "ReceivingREC" => 1} }
+  it "compares two rule sets" do
+    expect(described_class.from_json(rules.to_json).diff(rules)).to eq({})
+    other = described_class.new(game: :football, scoring: rules.scoring.merge("PTD" => 6), scoring_by_slot: rules.scoring_by_slot)
+    expect(other.diff(rules)).to eq("PTD" => [6.0, 4.0])
+  end
 
-    it "maps tab labels to ESPN abbreviations and skips unknown zero rows" do
-      from_tab = described_class.from_scoring_system(tab, game: :football, season: 2026)
-      expect(from_tab.scoring).to include("PY" => 0.04, "PTD" => 4.0, "INT" => -2.0, "REC" => 1.0)
-    end
-
-    it "accepts ESPN abbreviations as labels" do
-      expect(described_class.from_scoring_system({"PY" => 0.04}, game: :football).points("PY")).to eq(0.04)
-    end
-
-    it "refuses an unknown label that scores points, and non-numbers" do
-      expect { described_class.from_scoring_system({"Y/A" => 1}, game: :football) }.to raise_error(described_class::Error, /Y\/A/)
-      expect { described_class.from_scoring_system({"PassingYDS" => "x"}, game: :football) }.to raise_error(described_class::Error)
-    end
-
-    it "matches ESPN's rules when the tab agrees, and says where it doesn't" do
-      espn = described_class.from_settings(settings.merge(scoring_by_slot: {}))
-      from_tab = described_class.from_scoring_system(tab, game: :football)
-      expect(from_tab.diff(espn)).to eq({})
-      off = described_class.from_scoring_system(tab.merge("PassingTD" => 6), game: :football)
-      expect(off.diff(espn)).to eq("PTD" => [6.0, 4.0])
-    end
+  it "ignores stats scored at 0 when comparing" do
+    other = described_class.new(game: :football, scoring: rules.scoring.merge("RY" => 0), scoring_by_slot: rules.scoring_by_slot)
+    expect(other.diff(rules)).to eq({})
   end
 end

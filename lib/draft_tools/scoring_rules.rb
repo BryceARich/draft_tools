@@ -6,10 +6,9 @@ module DraftTools
   # A league's scoring rules: points per stat, keyed by ESPN's stat abbreviations
   # (+SportsIngest::ESPN::Read::StatIds+), plus per-slot overrides and roster slots.
   #
-  # Rules come from ESPN league settings ({.from_settings}) or from a JSON file shaped like the
-  # ScoringSystem tab of the draft spreadsheet ({.from_scoring_system}: one label and one points
-  # value per row). Both give the same object, so {#diff} can check one against the other
-  # (ADR 0002 in +docs/adr/0002-scoring-rules-json-and-gem-dependency.md+).
+  # Rules come from ESPN league settings ({.from_settings}) or from a JSON file ({.from_json})
+  # whose +scoring+ maps stat abbreviations to points. Both give the same object, so {#diff} can
+  # compare them (ADR 0002 in +docs/adr/0002-scoring-rules-json-and-gem-dependency.md+).
   #
   # @example Load from ESPN and save as JSON
   #   settings = SportsIngest::ESPN::Read::LeagueSettings.new(game: :football).fetch(12_345, season: 2026)
@@ -17,24 +16,12 @@ module DraftTools
   #   rules.points("PY") # => 0.04
   #   File.write("rules.json", rules.to_json)
   #
-  # @example Load from a ScoringSystem-shaped JSON file and check it against ESPN
-  #   tab = DraftTools::ScoringRules.from_scoring_system(JSON.parse(File.read("tab.json")), game: :football, season: 2026)
-  #   tab.diff(rules) # => {} when they match
+  # @example Load from a saved file and compare with ESPN
+  #   saved = DraftTools::ScoringRules.from_json(File.read("rules.json"))
+  #   saved.diff(rules) # => {} when they match
   class ScoringRules
-    # Raised for JSON or tab rows that can't be turned into rules.
+    # Raised for JSON or stat IDs that can't be turned into rules.
     class Error < StandardError; end
-
-    # ScoringSystem tab labels (the spreadsheet's stat column names) => ESPN football abbreviations.
-    # Only labels seen in full in the sheet's column headers are listed (the sheet shows several
-    # truncated); a label scored at 0 may be missing here, a nonzero one that is missing raises.
-    FOOTBALL_TAB_LABELS = {
-      "CMP" => "PC", "ATT" => "PA", "CMP%" => "CMP%",
-      "PassingYDS" => "PY", "PassingTD" => "PTD", "PassingINT" => "INT",
-      "RushingYDS" => "RY", "RushingY/A" => "YPC", "RushingTD" => "RTD",
-      "ReceivingREC" => "REC", "ReceivingYDS" => "REY", "ReceivingTD" => "RETD",
-      "FumbleForced" => "FF", "Sacks" => "SK", "Safety" => "SF",
-      "FGM" => "FG", "FGA" => "FGA", "XPM" => "PAT", "XPA" => "PATA"
-    }.freeze
 
     # @return [Symbol] +:football+ or +:hockey+
     attr_reader :game
@@ -80,29 +67,6 @@ module DraftTools
         end,
         roster_slots: settings.fetch(:roster_slots, {})
       )
-    end
-
-    # Builds rules from rows shaped like the ScoringSystem tab: label => points.
-    # Labels are the tab's names ({FOOTBALL_TAB_LABELS}) or ESPN abbreviations. A label with no
-    # known stat is skipped when it scores 0, since the tab lists every column.
-    #
-    # @param rows [Hash{String => Numeric}] label => points
-    # @param game [Symbol, String] +:football+ (the tab labels are football's)
-    # @param season [Integer, nil]
-    # @return [ScoringRules]
-    # @raise [Error] for a nonzero label with no known stat, or a non-numeric value
-    def self.from_scoring_system(rows, game:, season: nil)
-      known = SportsIngest::ESPN::Read::StatIds.for(game).values.to_h { |stat| [stat[:abbrev], true] }
-      labels = (game.to_s == "football") ? FOOTBALL_TAB_LABELS : {}
-      scoring = rows.each_with_object({}) do |(label, points), out|
-        raise Error, "#{label.inspect} has no numeric points: #{points.inspect}" unless points.is_a?(Numeric)
-
-        abbrev = labels[label] || (label if known[label])
-        if abbrev then out[abbrev] = points
-        elsif !points.zero? then raise Error, "no ESPN stat for the tab label #{label.inspect} (points #{points})"
-        end
-      end
-      new(game: game, season: season, scoring: scoring)
     end
 
     # Builds rules from {#to_json} output.
