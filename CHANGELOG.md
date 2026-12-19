@@ -17,3 +17,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `DraftTools::RescoreHistory` (C2-02): last N seasons (default 3) of actual ESPN stat lines scored
   under a `ScoringRules`. Hockey takes the stats the NHL publishes from the NHL API, and only the
   rest (hits, blocks, faceoffs) from ESPN. ADR 0003.
+- `RescoreHistory::Season` gains `games_played` and `points_per_game` (C2-08): NHL games for hockey,
+  ESPN `GP` otherwise; `points` stays the unprorated total.

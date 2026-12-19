@@ -20,7 +20,7 @@ flowchart LR
 - **Scoring rules** (`lib/draft_tools/scoring_rules.rb`) come from ESPN league settings or a JSON file,
   keyed by ESPN stat abbreviation. `#diff` compares two.
 - **Rescored history** (`lib/draft_tools/rescore_history.rb`) scores the last N seasons' raw stat lines
-  under the rules ([ADR 0003](adr/0003-rescore-history.md)).
+  under the rules ([ADR 0003](adr/0003-rescore-history.md)). Each season also carries games played and points per game (a rate for interpretation; `points` is never prorated).
 - **Values** depend on league size and roster slots. Whether hockey also needs categories valuation
   is open (C2-07).
 - **Output** that includes licensed data stays outside the repo

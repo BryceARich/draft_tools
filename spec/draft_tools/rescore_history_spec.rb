@@ -22,6 +22,25 @@ RSpec.describe DraftTools::RescoreHistory do
     expect([season.season, season.full_name]).to eq([2025, "Test QB"])
   end
 
+  it "adds games played and points per game without changing points" do
+    with_gp = lines.map do |l|
+      line_class.new(player_id: 1, full_name: "Test QB", pro_team_id: 1, default_position_id: 1, game: :football,
+        season: l.season, stats: l.stats.merge("210" => 16))
+    end
+    season = described_class.new(rules).rescore(with_gp).first
+    expect(season.games_played).to eq(16)
+    expect(season.points).to be_within(1e-9).of(260.0)
+    expect(season.points_per_game * season.games_played).to be_within(1e-9).of(season.points)
+  end
+
+  it "leaves points per game nil when games played is missing or 0" do
+    expect(described_class.new(rules).rescore(lines).first.to_h.values_at(:games_played, :points_per_game)).to eq([nil, nil])
+    zero = line_class.new(player_id: 1, full_name: "Test QB", pro_team_id: 1, default_position_id: 1, game: :football,
+      season: 2025, stats: {"4" => 1, "210" => 0})
+    season = described_class.new(rules).rescore([zero]).first
+    expect([season.games_played, season.points_per_game]).to eq([0, nil])
+  end
+
   it "rescoring under different rules changes the total" do
     other = DraftTools::ScoringRules.new(game: :football, scoring: {"PY" => 0.1})
     expect(described_class.new(other).rescore(lines).first.points).to be_within(1e-9).of(400.0)
@@ -58,11 +77,27 @@ RSpec.describe DraftTools::RescoreHistory, "with NHL stats" do
       stats: stats)
   end
 
+  let(:nhl_row_gp) do
+    stats = SportsIngest::NHL::StatLine.new(season: 2025, game_type: :regular, league: "NHL", games_played: 70,
+      goals: 30, assists: 40)
+    SportsIngest::NHL::SeasonTotal.new(player_id: "8470000", full_name: "Test Skater", position: "C", teams: ["EDM"],
+      stats: stats)
+  end
+
   it "takes what the NHL publishes from the NHL and the rest from ESPN" do
     season = described_class.new(rules).rescore([espn], nhl_lines: {[7, 2025] => nhl_row}).first
     expect(season.source).to eq(:nhl)
     # goals 30*6 + assists 40*4 + derived PPA (25-10)*1 + ESPN hits 100*0.5
     expect(season.points).to be_within(1e-9).of(180.0 + 160.0 + 15.0 + 50.0)
+  end
+
+  it "takes games played from the NHL row, and ESPN's when the join missed" do
+    espn_gp = SportsIngest::ESPN::Read::PlayerStats.new(player_id: 7, full_name: "Test Skater", pro_team_id: 1,
+      default_position_id: 1, game: :hockey, season: 2025, stats: {"13" => 99, "30" => 80})
+    nhl = described_class.new(rules).rescore([espn_gp], nhl_lines: {[7, 2025] => nhl_row_gp}).first
+    expect(nhl.games_played).to eq(70)
+    expect(nhl.points_per_game * 70).to be_within(1e-9).of(nhl.points)
+    expect(described_class.new(rules).rescore([espn_gp], nhl_lines: {}).first.games_played).to eq(80)
   end
 
   it "keeps ESPN's numbers for a player the NHL join missed" do

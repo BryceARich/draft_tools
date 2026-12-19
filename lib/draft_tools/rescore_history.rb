@@ -31,7 +31,14 @@ module DraftTools
     # @!attribute [r] source
     #   @return [Symbol] +:espn+ (every stat from ESPN) or +:nhl+ (stats the NHL publishes taken
     #     from the NHL, the rest from ESPN)
-    Season = Struct.new(:player_id, :full_name, :season, :points, :by_stat, :source, keyword_init: true)
+    # @!attribute [r] games_played
+    #   @return [Integer, nil] games played that season: the NHL's number for hockey when it matched,
+    #     else ESPN's +GP+; +nil+ when unknown
+    # @!attribute [r] points_per_game
+    #   @return [Float, nil] +points / games_played+, +nil+ when games played is 0 or unknown. An extra
+    #     data point only: +points+ is never prorated.
+    Season = Struct.new(:player_id, :full_name, :season, :points, :by_stat, :source, :games_played,
+      :points_per_game, keyword_init: true)
 
     # NHL season-table fields that stand in for ESPN's hockey stats, by ESPN abbreviation. The NHL
     # is the canonical source (ADR 0003), so these replace ESPN's numbers. Anything it doesn't
@@ -91,8 +98,11 @@ module DraftTools
           source = :nhl
         end
         by_stat = score_abbrevs(values)
+        points = by_stat.values.sum
+        games = values["GP"]&.to_i
         Season.new(player_id: line.player_id, full_name: line.full_name, season: line.season,
-          points: by_stat.values.sum, by_stat: by_stat, source: source)
+          points: points, by_stat: by_stat, source: source, games_played: games,
+          points_per_game: (points / games if games&.positive?))
       end
     end
 
