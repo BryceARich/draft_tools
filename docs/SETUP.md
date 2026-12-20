@@ -45,7 +45,7 @@ the `context` names in the file and re-import.
 |---|---|
 | `README.md` | Index of the docs |
 | `CLAUDE.md`, `CONTRIBUTING.md` | Rules and workflow |
-| `lib/` | `DraftTools` code (`scoring_rules.rb`, `rescore_history.rb`) |
+| `lib/` | `DraftTools` code (`scoring_rules.rb`, `rescore_history.rb`, `projection_blend.rb`) |
 | `docs/` | RESUME, SETUP, ARCHITECTURE, ADRs; one file per topic |
 | `.github/` | Issue and PR templates, CODEOWNERS, CI, `rulesets/main.json` |
 | `script/licensed-data-guard`, `.githooks/` | Licensed-data guard and its hook |

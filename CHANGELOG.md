@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   rest (hits, blocks, faceoffs) from ESPN. ADR 0003.
 - `RescoreHistory::Season` gains `games_played` and `points_per_game` (C2-08): NHL games for hockey,
   ESPN `GP` otherwise; `points` stays the unprorated total.
+- `DraftTools::ProjectionBlend` (C2-03): one `projected_points` per player, blending ESPN's projection
+  with the last N seasons' rescored actuals by configurable weights, renormalised over what each
+  player has. ADR 0004.
 - `.github/rulesets/main.json` ("Protect main": code-owner approval, required `Licensed-data guard` and
   `Specs` checks, no deletion or force-push), modelled on `nhl_scoreboard`; the maintainer imports it
   once, see `docs/SETUP.md`. The `CODEOWNERS` comment now says approval is required (#13).
