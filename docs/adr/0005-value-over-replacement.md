@@ -1,4 +1,4 @@
-# 0005. Value over replacement: fill the league's slots, bench by starter share within limits
+# 0005. Value over replacement: fill the league's slots, bench by best remaining within limits
 
 - **Status:** Proposed
 - **Date:** 2026-12-20
@@ -44,11 +44,14 @@ season's own pool is the source.
    by projected points; each takes an open position slot they're eligible for (if several, the one
    with the fewest eligible players left, so a C/LW doesn't use up a scarce slot needlessly), else an
    open flex slot, else waits for the bench.
-3. **Fill the bench by starter share.** Split `teams × BE` across positions in proportion to each
-   position's starting slots (flex slots counted toward the positions that filled them), rounded so
-   the shares add up. A position with a limit never gets more than `teams × limit` players in all
-   (starters plus bench); what it can't take is split among the other positions the same way. Each
-   position's share goes to its best players not yet taken.
+3. **Fill the bench with the best remaining players, within caps.** The `teams × BE` bench spots go
+   to the players left with the most projected points, whatever their position, so a hockey bench
+   leans to forwards because forwards score more (maintainer, 2026-12-20). Each position is capped in
+   all (starters plus bench) at `teams × limit` where the league sets a limit, and otherwise at
+   `teams × 2 × its starting slots` (a placeholder), so a football league with no QB limit doesn't
+   fill its benches with quarterbacks just because they score the most. A player whose position is
+   full is skipped. A multi-position player counts toward the position the starter fill would give
+   them.
 4. **Replacement and value.** A position's *replacement level* is the projected points of the best
    eligible player left after steps 2 and 3. A player's value is `projected_points − replacement`
    at each position they're eligible for; the board uses the **highest**, and shows that position.
@@ -71,8 +74,16 @@ a page can explain a value.
 
 ## Alternatives considered
 
-- **Bench filled by best remaining player, any position.** Simpler, but in a points league it fills
-  every bench with skaters and leaves goalies (or QBs) looking scarcer than any league's rosters show.
+- **Bench split by starter share** (each position gets bench spots in proportion to its starting
+  slots). The first draft of this ADR. The maintainer pointed out it gives defensemen as much bench
+  as forwards, though forwards score more and are worth more on a bench.
+- **Bench by best remaining with no default cap.** Only the league's own limits. In football QBs
+  often project the most points, so leagues without a QB limit would bench several per team, which
+  no one does.
+- **Bench by points above the position's starter cut-off** (most points over the last starter at
+  that position). Sounds scarcity-aware, but it favours positions whose depth is flat, the opposite
+  of drafting a thin position early. Scarcity is already in step 4: a thin RB pool drops off fast,
+  so its replacement level is low and its top players' values high, whatever the bench holds.
 - **Bench sized from last season's actual ESPN rosters** (count each position rostered, now readable
   for past seasons). Data-driven, but ESPN gives end-of-season rosters, after injuries and streaming,
   and a new league has none. Worth comparing against this rule later, not as the rule.
@@ -89,6 +100,9 @@ a page can explain a value.
   the default position, but that would change values once eligibility lands, so it waits.
 - The starter fill is greedy, not an optimal assignment. With many multi-position players it can
   differ slightly from the best possible lineup; the replacement levels are an estimate anyway.
+- Bench composition moves replacement levels: deeper benches at a position lower its replacement
+  and raise its players' values. The default cap of twice the starting slots is a guess to check
+  against real leagues' rosters (C2-11 reads them).
 - Valuing at the best eligible slot can rank a player above where the fill placed them. That's the
   rule asked for; the board shows the position it used.
 - The flag thresholds and the goalie role cut-offs are placeholders to tune. Goalie roles need
