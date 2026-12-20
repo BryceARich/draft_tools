@@ -7,4 +7,5 @@ require "sports_ingest/nhl"
 module DraftTools
   require_relative "draft_tools/scoring_rules"
   require_relative "draft_tools/rescore_history"
+  require_relative "draft_tools/projection_blend"
 end
