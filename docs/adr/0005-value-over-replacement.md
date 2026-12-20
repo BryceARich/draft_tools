@@ -66,13 +66,29 @@ football players get a **missed-games flag** when any of those seasons is under 
 such as 2020-21's 56 games). A season with unknown games played is shown
 as unknown and not flagged. No number is adjusted.
 
-**Goalies get a role per season instead of the games flag:** their games played as a share of the
-games each team played that season (82, 84 from 2026-27, or fewer in a shortened season; a
-per-season table until `sports_ingest#141` provides it). *Starter* at 60% or more, *shared* (1A/1B) from 35% to 60%,
-*backup* under 35% (placeholders). A tandem shows as two shared goalies, not two flags. A goalie
-is flagged only when their role drops from the season before (starter to shared or backup), which
-is what a missed-time flag means for a goalie. Measuring against the season's length rather than one
-team's goalie games needs no team, so a goalie traded mid-season is handled the same way.
+**Goalies get a role per season instead of the games flag,** read with their team's other goalies
+(maintainer, 2026-12-20: an injured starter can look like half of a tandem when nobody else on his
+team played much either). A goalie's *share* is games played over the games each team played that
+season (82, 84 from 2026-27, or fewer in a shortened season; a per-season table until
+`sports_ingest#141` provides it). Teammates come from the NHL's goalie season totals for every
+goalie, matched or not, which list each team a goalie played for. Per season:
+
+1. Share of 60% or more: *starter*.
+2. Otherwise, if no other goalie on his team reached 35% and he played the most games of its goalies:
+   *starter* who **missed time** (flagged). This is the injured starter whose games were spread
+   among backups.
+3. Otherwise, 35% or more: *shared* (1A/1B). A real tandem shows as two shared goalies, unflagged.
+4. Otherwise: *backup*.
+
+A goalie is also flagged when their role drops from the season before (starter to shared or
+backup), which catches a starter who got hurt while the backup took over. The 60% and 35%
+cut-offs are placeholders.
+
+A goalie traded mid-season has one NHL row for the season with all their teams, and games are not
+split by team, so their teammates are every goalie on any of those teams. That can miss a tandem
+on one of them; splitting by team needs game logs and is left for later. A goalie with no NHL
+match has no teammates to compare, so only rules 1, 3 and 4 apply, and the row says the role is
+unconfirmed.
 
 The board also returns the replacement levels and how many players of each position were taken, so
 a page can explain a value.
@@ -95,6 +111,10 @@ a page can explain a value.
 - **Replacement as the average of the next few players** rather than the first one left. Smoother,
   but one more number to tune with nothing to tune it against yet.
 - **Value at the player's default position only.** Ignores the eligibility the maintainer asked for.
+- **Goalie role from share of the season alone.** Needs no team data, but an injured starter whose
+  games were spread among backups looks like a tandem goalie and isn't flagged (maintainer).
+- **Goalie role from share of the team's goalie games.** Has the same blind spot: 40 of 82 is about
+  half of the team's goalie games whether the other half went to one partner or to three call-ups.
 - **One games threshold for goalies too** (60, or a lower 40). In 2025-26 only 1 of 97 goalies
   played 60 games (ESPN's public pool); any single number flags both halves of a tandem.
 - **Time picks against the other teams** (take a low-ceiling position such as football D/ST late,
