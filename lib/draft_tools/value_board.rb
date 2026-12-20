@@ -19,11 +19,14 @@ module DraftTools
   #   result.rows.first.value         # => 84.2
   #   result.replacement["D"]         # => 141.0
   class ValueBoard
-    # Slots that take players from more than one position, by game. Every other starting slot is a
-    # position, so an unknown +"slot_<id>"+ counts as one.
+    # Slots that take players from more than one position, by game, with the positions each takes.
+    # Every other starting slot is a position, so an unknown +"slot_<id>"+ counts as one.
     FLEX_SLOTS = {
-      hockey: %w[F UTIL].freeze,
-      football: %w[RB/WR WR/TE FLEX OP DL DB DP].freeze
+      hockey: {"F" => %w[C LW RW], "UTIL" => %w[C LW RW D]}.freeze,
+      football: {
+        "RB/WR" => %w[RB WR], "WR/TE" => %w[WR TE], "FLEX" => %w[RB WR TE], "OP" => %w[QB RB WR TE],
+        "DL" => %w[DT DE], "DB" => %w[CB S], "DP" => %w[DT DE LB CB S]
+      }.freeze
     }.freeze
 
     # Slots that aren't starting slots.
@@ -59,8 +62,9 @@ module DraftTools
     # @!attribute [r] value
     #   @return [Float] +projected_points - replacement_points+
     # @!attribute [r] games_played
-    #   @return [Hash{Integer => Integer, nil}] start year => games played, for each weighted history
-    #     season the player has; +nil+ when unknown
+    #   @return [Hash{Integer => Integer, nil}] start year => games played, for each history season
+    #     before the one projected; +0+ for a season missed entirely after the player's first, +nil+
+    #     when unknown. Seasons before the player's first line are left out
     # @!attribute [r] goalie_roles
     #   @return [Hash{Integer => Symbol}, nil] start year => +:starter+, +:shared+ or +:backup+; +nil+
     #     for anyone but a hockey goalie
@@ -124,7 +128,7 @@ module DraftTools
     #
     # @return [Array<String>]
     def positions
-      starting_slots.keys - FLEX_SLOTS.fetch(game)
+      starting_slots.keys - FLEX_SLOTS.fetch(game).keys
     end
 
     # Games each team plays in a season, by start year. Shortened NHL seasons and the NFL's move to
@@ -140,13 +144,26 @@ module DraftTools
       end
     end
 
+    # Each player's eligible slots from the player pool's lines for the season being valued
+    # (+sports_ingest+ +PlayerStats#eligible_slots+), ready for {#build}.
+    #
+    # @param lines [Array<#player_id, #eligible_slots>] such as +PlayerPool#projected_stats(seasons: [season])+
+    # @return [Hash{Integer => Array<String>}] ESPN player ID => slot names
+    # @example
+    #   lines = pool.projected_stats(seasons: [2026])
+    #   board.build(blended, eligibility: DraftTools::ValueBoard.eligibility(lines), history: history)
+    def self.eligibility(lines)
+      lines.to_h { [it.player_id, Array(it.eligible_slots)] }
+    end
+
     # Builds the board.
     #
     # @param blended [Array<ProjectionBlend::Blended>] the players to value
     # @param eligibility [Hash{Integer => Array<String>}] ESPN player ID => slot names the player was
     #   eligible for that season (ESPN's +eligibleSlots+), such as +["C", "LW", "F", "UTIL", "BE", "IR"]+
-    # @param history [Array<RescoreHistory::Season>] rescored past seasons, for games played; seasons
-    #   a player's blend doesn't weight are ignored
+    # @param history [Array<RescoreHistory::Season>] the rescored past seasons the blend used (as
+    #   {ProjectionBlend#from_pool} fetches them), for games played; the seasons it covers are the ones
+    #   shown
     # @return [Result]
     def build(blended, eligibility:, history: [])
       placed, unplaced = blended.partition { |b| eligible_positions(eligibility[b.player_id]).any? }
@@ -154,7 +171,10 @@ module DraftTools
       roster = fill(players, eligibility)
       replacement = replacement_levels(players, eligibility, roster)
       seasons = history.group_by(&:player_id)
-      rows = players.map { |b| row(b, eligibility[b.player_id], replacement, seasons.fetch(b.player_id, [])) }
+      years = history.map(&:season).uniq.sort
+      rows = players.map do |b|
+        row(b, eligibility[b.player_id], replacement, games_by_year(b, seasons.fetch(b.player_id, []), years))
+      end
       Result.new(rows: rows.sort_by { -it.value }, replacement: replacement,
         taken: roster.values.tally.then { |t| positions.to_h { [it, t.fetch(it, 0)] } },
         unplaced: unplaced.map(&:player_id))
@@ -196,18 +216,23 @@ module DraftTools
       roster
     end
 
-    # An open position slot (the scarcest), else an open flex slot. Returns the position counted.
+    # An open position slot (the scarcest), else an open flex slot that takes one of the player's
+    # positions. Returns the position counted. Starters are held only to the league's own limits.
     def starter_slot(home, slots, open, remaining, totals)
       if (pos = scarcest(home.select { open[it].positive? }, remaining))
         open[pos] -= 1
         return pos
       end
-      room = home.reject { limited?(it, totals) }
-      flex = (FLEX_SLOTS.fetch(game) & slots).select { open.fetch(it, 0).positive? }
-      return nil if flex.empty? || room.empty?
+      FLEX_SLOTS.fetch(game).each do |flex, takes|
+        next unless slots.include?(flex) && open.fetch(flex, 0).positive?
 
-      open[flex.first] -= 1
-      scarcest(room, remaining)
+        pos = scarcest(home.select { takes.include?(it) && !limited?(it, totals) }, remaining)
+        next unless pos
+
+        open[flex] -= 1
+        return pos
+      end
+      nil
     end
 
     def bench_position(home, remaining, totals)
@@ -236,10 +261,8 @@ module DraftTools
       end
     end
 
-    def row(blended, slots, replacement, seasons)
+    def row(blended, slots, replacement, by_year)
       pos = eligible_positions(slots).max_by { blended.projected_points - replacement.fetch(it) }
-      weighted = blended.components.keys.grep(Integer).map { blended.season - it }
-      by_year = seasons.select { weighted.include?(it.season) }.to_h { [it.season, it.games_played] }.sort.to_h
       goalie = game == :hockey && Array(slots).include?("G")
       roles = goalie ? by_year.filter_map { |year, gp| [year, role(gp, year)] if gp }.to_h : nil
       flagged = goalie ? dropped(roles) : short(by_year)
@@ -247,6 +270,19 @@ module DraftTools
         projected_points: blended.projected_points, position: pos, replacement_points: replacement.fetch(pos),
         value: blended.projected_points - replacement.fetch(pos), games_played: by_year,
         goalie_roles: roles, missed_games: flagged.any?, flagged_seasons: flagged)
+    end
+
+    # Games played in each history season before the one projected. A season with no line, after a
+    # season the player has one for, was missed entirely: 0 games. Before the first line (a rookie)
+    # it's left out.
+    def games_by_year(blended, seasons, years)
+      lines = seasons.to_h { [it.season, it.games_played] }
+      first = lines.keys.min
+      years.select { it < blended.season }.filter_map do |year|
+        if lines.key?(year) then [year, lines[year]]
+        elsif first && year > first then [year, 0]
+        end
+      end.to_h
     end
 
     def role(games, season)

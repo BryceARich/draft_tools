@@ -60,6 +60,16 @@ RSpec.describe DraftTools::ValueBoard do
       expect(limited.replacement["G"]).to eq(0.0)
     end
 
+    it "counts a flex starter only toward a position that flex slot takes" do
+      settings = {game: "ffl", size: 1, roster_slots: {"WR" => 1, "TE" => 1, "QB" => 1, "WR/TE" => 1}}
+      # Player 2 is (oddly) QB-eligible too, and QB is scarcer, but WR/TE can't hold a QB.
+      eligibility = {1 => %w[WR], 2 => %w[WR QB WR/TE], 3 => %w[TE], 4 => %w[QB], 5 => %w[WR WR/TE]}
+      result = described_class.new(settings).build([player(4, 60), player(1, 50), player(2, 40), player(3, 30),
+        player(5, 10)], eligibility: eligibility)
+      # 2 starts at WR/TE and counts as a WR, though no QB is left after him.
+      expect(result.taken).to eq("WR" => 2, "TE" => 1, "QB" => 1)
+    end
+
     it "fills flex slots and counts the player toward their own position" do
       settings = {game: "fhl", size: 1, roster_slots: {"C" => 1, "LW" => 1, "F" => 1}}
       eligibility = {1 => %w[C F], 2 => %w[C F], 3 => %w[LW F], 4 => %w[C F]}
@@ -103,24 +113,31 @@ RSpec.describe DraftTools::ValueBoard do
   end
 
   describe "games played" do
-    it "flags a skater under the threshold in a weighted season, scaled for short seasons" do
-      eligibility = {1 => %w[C], 2 => %w[C], 3 => %w[C]}
-      players = [player(1, 90, back: [1, 2]), player(2, 80, back: [1, 2]), player(3, 70, back: [1])]
-      history = [history(1, 2025, 59), history(1, 2024, 82), history(2, 2020, 45), history(2, 2025, nil),
-        history(3, 2024, 10), history(3, 2025, 70)]
-      players[1] = player(2, 80, season: 2022, back: [2, 1])
-      history << history(2, 2021, 82)
+    it "flags a skater under the threshold, scaled for short seasons" do
+      eligibility = {1 => %w[C], 2 => %w[C]}
+      players = [player(1, 90), player(2, 80, season: 2021)]
+      history = [history(1, 2024, 82), history(1, 2025, 59), history(2, 2020, 45)]
       rows = by_id(described_class.new(hockey).build(players, eligibility: eligibility, history: history))
 
       expect(rows[1].games_played).to eq(2024 => 82, 2025 => 59)
       expect(rows[1].missed_games).to be(true)
       expect(rows[1].flagged_seasons).to eq([2025])
-      # 45 of a 56-game 2020-21 is over the scaled threshold (60 * 56 / 82 = 41).
-      expect(rows[2].flagged_seasons).to eq([])
-      # 2024 isn't weighted for player 3.
-      expect(rows[3].games_played).to eq(2025 => 70)
-      expect(rows[3].missed_games).to be(false)
       expect(rows[1].goalie_roles).to be_nil
+      # 45 of a 56-game 2020-21 is over the scaled threshold (60 * 56 / 82 = 41). Later seasons aren't shown.
+      expect(rows[2].games_played).to eq(2020 => 45)
+      expect(rows[2].missed_games).to be(false)
+    end
+
+    it "counts a season missed entirely as 0 games, but not the seasons before a rookie's first" do
+      eligibility = {1 => %w[C], 2 => %w[C], 3 => %w[C]}
+      history = [history(1, 2023, 80), history(1, 2025, 70), history(2, 2025, 75), history(3, 2024, 82)]
+      rows = by_id(described_class.new(hockey).build([player(1, 90), player(2, 80), player(3, 70)],
+        eligibility: eligibility, history: history))
+      expect(rows[1].games_played).to eq(2023 => 80, 2024 => 0, 2025 => 70)
+      expect(rows[1].flagged_seasons).to eq([2024])
+      expect(rows[2].games_played).to eq(2025 => 75)
+      expect(rows[2].missed_games).to be(false)
+      expect(rows[3].games_played).to eq(2024 => 82, 2025 => 0)
     end
 
     it "treats unknown games as unknown, not missed" do
@@ -149,11 +166,22 @@ RSpec.describe DraftTools::ValueBoard do
 
     it "uses football's threshold and season length" do
       settings = {game: "ffl", size: 1, roster_slots: {"QB" => 1}}
-      rows = by_id(described_class.new(settings).build([player(1, 300, back: [1, 6])], eligibility: {1 => %w[QB]},
+      rows = by_id(described_class.new(settings).build([player(1, 300)], eligibility: {1 => %w[QB]},
         history: [history(1, 2025, 11), history(1, 2020, 11)]))
       # 11 of 17 is under 12, and 11 of 16 is under the scaled 12 * 16 / 17 = 11.3.
       expect(rows[1].flagged_seasons).to eq([2020, 2025])
     end
+  end
+
+  it "reads eligibility from the player pool's lines" do
+    line = Struct.new(:player_id, :eligible_slots)
+    expect(described_class.eligibility([line.new(1, %w[C F]), line.new(2, nil)])).to eq(1 => %w[C F], 2 => [])
+  end
+
+  it "treats a position limit of 0 as no limit" do
+    settings = {game: "fhl", size: 1, roster_slots: {"G" => 1, "BE" => 1}, position_limits: {"G" => 0}}
+    result = described_class.new(settings).build([player(1, 9), player(2, 8)], eligibility: {1 => %w[G], 2 => %w[G]})
+    expect(result.taken).to eq("G" => 2)
   end
 
   it "rejects a league it can't value" do
