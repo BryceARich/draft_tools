@@ -62,11 +62,13 @@ open a PR that says `Closes #N`. Update `docs/RESUME.md` when status changes.
 
 ## Workflow rules
 
-- **Ready gate.** Start only issues labeled `ready` by BryceARich. Never add `ready` yourself.
-  `ready-issues` checks the label's events, not just the label.
-- **Follow-ups** Claude files get the `proposed` label; the maintainer decides what gets built.
-- **Never file around a `ready` ticket.** If a follow-up would contradict one, remove `ready` with a
-  comment saying why, and ask the maintainer whether the plan still fits.
+- **The maintainer approves tickets in conversation.** File a ticket without `proposed` only after
+  BryceARich has agreed to it in the conversation; it starts once its blockers close.
+- **Anything else Claude files gets `proposed`** and doesn't start. The maintainer approves it by
+  removing the label; never remove `proposed` yourself. `ready-issues` checks the label's events.
+- **Never file around an approved ticket.** If a follow-up would contradict one, add `proposed` to
+  that ticket so it doesn't start, comment saying why, and ask the maintainer whether the plan still
+  fits. He removes the label to approve it again.
 - **`needs-decision` tickets** open a draft PR with only the ADR and your reading of the acceptance
   criteria, then wait for the maintainer's approval before writing code.
 - **Review before ready.** Run the `code-review` skill before marking a PR ready. Page changes also get

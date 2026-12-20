@@ -20,13 +20,13 @@ from whoever's ESPN cookies are set.
 
 All are on GitHub: <https://github.com/BryceARich/draft_tools/issues>.
 
-Only issues the maintainer labeled `ready` start (see `CLAUDE.md`, "Workflow rules").
+Issues labeled `proposed` wait for the maintainer (see `CLAUDE.md`, "Workflow rules").
 `script/claude/ready-issues --all` shows what is ready now and why the rest isn't; `/spawn_unblocked`
 starts it.
 
 | Issue | Waits on |
 |---|---|
-| C2-09 Check 2025-26 preseason projections (#19), C2-10 App shell with league switcher (#20) | Nothing: ready, decision first |
+| C2-09 Check 2025-26 preseason projections (#19), C2-10 App shell with league switcher (#20) | Nothing: decision first |
 | C2-04 Value over replacement (#5) | `sports_ingest#137` (past-season settings and rosters) |
 | C2-11 2025-26 draft review (#22) | #20, `sports_ingest#137` |
 | C2-14 Value board as of a past date (#23) | #5, #19 |

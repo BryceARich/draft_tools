@@ -15,9 +15,10 @@ module ReadyIssues
   # holds a GitHub token.
   TRUSTED_ASSOCIATIONS = %w[OWNER MEMBER COLLABORATOR].freeze
   DESIGN_LABEL = "needs-decision"
-  # Only issues the maintainer labeled `ready` start. The label alone isn't enough: the bot account
-  # can add labels too, so the issue's events must show the maintainer added it.
-  READY_LABEL = "ready"
+  # Follow-ups Claude files without the maintainer's OK carry `proposed` and don't start. Removing the
+  # label approves them, but only when the maintainer removed it: the bot account can edit labels too,
+  # so the issue's events must show who did.
+  PROPOSED_LABEL = "proposed"
   MAINTAINER = "BryceARich"
   MODEL_DEFAULT = "claude-sonnet-5-5"
   MODEL_DESIGN = "claude-opus-5-5"
@@ -61,21 +62,23 @@ module ReadyIssues
   end
 
   # @param issue [Hash] an issue
-  # @param ready_by [String, nil] who last added the `ready` label, from {.ready_labeler}
+  # @param proposed_cleared_by [String, nil] who removed `proposed`, from {.proposed_remover}; nil
+  #   when the issue was never proposed
   # @param blockers [Hash{String => String}] "owner/repo#N" => state
   # @param status [String, nil] its status on the board
   # @param pr_issues [Array<Integer>] issues an open PR closes
   # @param branches [Array<String>] existing branch names
   # @return [String, nil] why the issue isn't ready, or nil when it is
   # @example
-  #   skip_reason(issue, ready_by: "BryceARich", blockers: {}, status: "Todo", pr_issues: [], branches: [])
+  #   skip_reason(issue, proposed_cleared_by: nil, blockers: {}, status: "Todo", pr_issues: [], branches: [])
   #   # => nil
-  def skip_reason(issue, ready_by:, blockers:, status:, pr_issues:, branches:)
+  def skip_reason(issue, proposed_cleared_by:, blockers:, status:, pr_issues:, branches:)
     open = blockers.reject { |_ref, state| state == "closed" }.keys
     prefix = "#{label(issue).downcase}-"
     if !TRUSTED_ASSOCIATIONS.include?(issue["association"]) then "opened by #{issue["author"]}, who has no role on the repo"
-    elsif !issue["labels"].include?(READY_LABEL) then "not labeled #{READY_LABEL}"
-    elsif ready_by != MAINTAINER then "#{READY_LABEL} added by #{ready_by || "unknown"}, not #{MAINTAINER}"
+    elsif issue["labels"].include?(PROPOSED_LABEL) then "labeled #{PROPOSED_LABEL}, waiting for #{MAINTAINER}"
+    elsif proposed_cleared_by && proposed_cleared_by != MAINTAINER
+      "#{PROPOSED_LABEL} removed by #{proposed_cleared_by}, not #{MAINTAINER}"
     elsif !open.empty? then "blocked by #{open.map { |r| r.sub("#{REPO}#", "#") }.join(", ")}"
     elsif status && status != "Todo" then "status is #{status}"
     elsif pr_issues.include?(issue["number"]) then "has an open PR"
@@ -91,7 +94,7 @@ module ReadyIssues
     prs = issues_with_open_prs
     branches = existing_branches
     issues.map do |issue|
-      {issue: issue, reason: skip_reason(issue, ready_by: ready_labeler(issue), blockers: blockers(issue),
+      {issue: issue, reason: skip_reason(issue, proposed_cleared_by: proposed_remover(issue), blockers: blockers(issue),
         status: board[issue["number"]], pr_issues: prs, branches: branches)}
     end
   end
@@ -108,16 +111,23 @@ module ReadyIssues
     found
   end
 
-  # Who added the `ready` label most recently, from the issue's events. Skips the call when the
-  # issue doesn't carry the label.
+  # Who removed the `proposed` label, from the issue's events. Skips the call while the issue still
+  # carries the label, since it won't start either way.
   #
   # @param issue [Hash] an issue from {.all_issues}
-  # @return [String, nil] a GitHub login, or nil when the label is absent or no event shows it
-  def ready_labeler(issue)
-    return nil unless issue["labels"].include?(READY_LABEL)
+  # @return [String, nil] the login that last removed `proposed`; "unknown" when the latest
+  #   `proposed` event isn't a removal; nil when the issue never had the label (or still has it)
+  # @example
+  #   proposed_remover(issue) # => "BryceARich"
+  def proposed_remover(issue)
+    return nil if issue["labels"].include?(PROPOSED_LABEL)
 
-    gh_lines("api", "repos/#{REPO}/issues/#{issue["number"]}/events", "--paginate", "--jq",
-      %(.[] | select(.event == "labeled" and .label.name == "#{READY_LABEL}") | .actor.login | tojson)).last
+    last = gh_lines("api", "repos/#{REPO}/issues/#{issue["number"]}/events", "--paginate", "--jq",
+      %(.[] | select((.event == "labeled" or .event == "unlabeled") and .label.name == "#{PROPOSED_LABEL}") ) +
+      "| [.event, .actor.login]").last
+    return nil unless last
+
+    last[0] == "unlabeled" && last[1] ? last[1] : "unknown"
   end
 
   def all_issues

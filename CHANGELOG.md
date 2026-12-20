@@ -25,9 +25,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `.github/rulesets/main.json` ("Protect main": code-owner approval, required `Licensed-data guard` and
   `Specs` checks, no deletion or force-push), modelled on `nhl_scoreboard`; the maintainer imports it
   once, see `docs/SETUP.md`. The `CODEOWNERS` comment now says approval is required (#13).
-- Ready gate (C2-15): `ready-issues` and `/spawn_unblocked` start only issues labeled `ready` by
-  BryceARich, checked in the issue's events; `--all` says why the others are skipped. `CLAUDE.md`
-  gains the workflow rules (`proposed` follow-ups, `needs-decision` draft PRs, review before ready). ADR 0021.
+- Proposed gate (C2-15): `ready-issues` and `/spawn_unblocked` skip issues labeled `proposed`, and
+  issues whose `proposed` label anyone but BryceARich removed, checked in the issue's events; `--all`
+  says why. `CLAUDE.md` gains the workflow rules (tickets approved in conversation, `proposed`
+  follow-ups, `needs-decision` draft PRs, review before ready). Spawned sessions see the issue's
+  labels. ADR 0021.
 
 ### Changed
 

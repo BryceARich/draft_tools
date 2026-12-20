@@ -10,4 +10,4 @@ Each file records one decision that had real alternatives. Copy
 | [0002](0002-scoring-rules-json-and-gem-dependency.md) | Key scoring rules by ESPN abbreviation; depend on the gem from GitHub | Accepted |
 | [0003](0003-rescore-history.md) | Rescore history from raw stat lines; hockey stats from the NHL | Accepted |
 | [0004](0004-projection-blend.md) | Blend projection and history as a renormalised weighted average | Accepted |
-| [0021](0021-ready-gate-from-label-events.md) | Start only issues the maintainer labeled `ready`, checked in its events | Proposed |
+| [0021](0021-proposed-gate-from-label-events.md) | Hold back `proposed` issues until the maintainer removes the label | Proposed |
