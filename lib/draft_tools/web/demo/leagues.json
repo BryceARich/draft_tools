@@ -1,0 +1,10 @@
+{
+  "_comment": "Invented leagues for bin/server --demo (ADR 0020). Not anyone's real league.",
+  "hockey": [
+    {"league_id": 1001, "name": "Demo Puck League", "size": 10},
+    {"league_id": 1002, "name": "Demo Breakaway League", "size": 12}
+  ],
+  "football": [
+    {"league_id": 2001, "name": "Demo Gridiron League", "size": 12}
+  ]
+}

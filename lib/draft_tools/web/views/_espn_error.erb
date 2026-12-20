@@ -1,0 +1,13 @@
+<% if kind == :auth %>
+  <% missing = missing_cookies %>
+  <% if missing.empty? %>
+    <p>ESPN didn't accept your cookies. They have probably expired.</p>
+  <% else %>
+    <p>ESPN needs your login cookies, and <% missing.each_with_index do |name, i| %><%= " and " if i.positive? %><code><%= name %></code><% end %> <%= missing.size == 1 ? "isn't" : "aren't" %> set.</p>
+  <% end %>
+  <p>Follow step 1 of the yearly runbook in <code>docs/RESUME.md</code> ("Refresh ESPN cookies") in the shell that starts <code>bin/server</code>, then restart it. Or try <code>bin/server --demo</code>.</p>
+<% elsif kind == :espn %>
+  <p>ESPN couldn't be reached, or sent something this app doesn't recognise. Try again in a minute; if it keeps happening, the server's log names the error.</p>
+<% else %>
+  <p>The app hit an error it didn't expect. The server's log has the details.</p>
+<% end %>
