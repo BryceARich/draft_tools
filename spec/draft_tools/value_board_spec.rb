@@ -25,8 +25,10 @@ RSpec.describe DraftTools::ValueBoard do
     result.rows.to_h { [it.player_id, it] }
   end
 
+  # The fill below models who is on a roster once every team has drafted, only to find each
+  # position's replacement level. It is not a draft order: the board ranks by value.
   describe "replacement level" do
-    it "fills starters across the league and the bench with the best remaining players" do
+    it "models full rosters: every starting slot, then the bench with the best remaining players" do
       eligibility = {
         1 => %w[C], 2 => %w[C], 3 => %w[C], 4 => %w[C],
         11 => %w[LW], 12 => %w[LW], 13 => %w[LW],
@@ -37,7 +39,8 @@ RSpec.describe DraftTools::ValueBoard do
                 31 => 75, 32 => 65, 33 => 55}
       result = described_class.new(hockey).build(points.map { player(_1, _2) }, eligibility: eligibility)
 
-      # Starters: C 1,2; LW 11,12; D 21,22; G 31,32. Bench (2 spots): the best left, 3 (80) and 4 (70).
+      # Rostered once the draft is over: C 1,2; LW 11,12; D 21,22; G 31,32 in the starting slots, and
+      # the best left, 3 (80) and 4 (70), on the 2 bench spots.
       expect(result.taken).to eq("C" => 4, "LW" => 2, "D" => 2, "G" => 2)
       expect(result.replacement).to eq("C" => 0.0, "LW" => 60.0, "D" => 40.0, "G" => 55.0)
       expect(by_id(result)[11].value).to eq(35.0)
@@ -90,6 +93,25 @@ RSpec.describe DraftTools::ValueBoard do
   end
 
   describe "value" do
+    it "ranks a kicker below the running backs and receivers who start, though every K slot is filled" do
+      settings = {game: "ffl", size: 2, roster_slots: {"RB" => 2, "WR" => 2, "K" => 1, "BE" => 2}}
+      rbs = {1 => 200, 2 => 180, 3 => 160, 4 => 150, 5 => 140, 6 => 130, 7 => 100}
+      wrs = {11 => 190, 12 => 170, 13 => 150, 14 => 140, 15 => 120, 16 => 110, 17 => 90}
+      ks = {31 => 130, 32 => 128, 33 => 100, 34 => 98}
+      eligibility = rbs.keys.to_h { [it, %w[RB BE]] }.merge(wrs.keys.to_h { [it, %w[WR BE]] })
+        .merge(ks.keys.to_h { [it, %w[K BE]] })
+      players = rbs.merge(wrs, ks).map { player(_1, _2) }
+      result = described_class.new(settings).build(players, eligibility: eligibility)
+
+      # Kickers are close together, so the best one is only 30 over the 100-point replacement K.
+      expect(result.replacement).to eq("RB" => 100.0, "WR" => 90.0, "K" => 100.0)
+      rows = by_id(result)
+      expect(rows[31].value).to eq(30.0)
+      starters = [1, 2, 3, 4, 11, 12, 13, 14]
+      expect(starters.map { rows[it].value }.min).to be > rows[31].value
+      expect(result.rows.map(&:player_id).index(31)).to be >= starters.size
+    end
+
     it "values a multi-position player at their best position and says which" do
       settings = {game: "fhl", size: 1, roster_slots: {"C" => 1, "LW" => 1, "BE" => 1}}
       eligibility = {1 => %w[C], 2 => %w[LW], 3 => %w[C LW], 4 => %w[C], 5 => %w[LW]}

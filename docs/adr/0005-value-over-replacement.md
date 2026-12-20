@@ -33,7 +33,10 @@ season's own pool is the source.
 
 ## Decision
 
-`DraftTools::ValueBoard` builds the board in four steps.
+`DraftTools::ValueBoard` builds the board in four steps. Steps 2 and 3 model who is on a roster once
+every team has drafted, only to find each position's replacement level. They aren't a draft order:
+the board ranks by value, so a kicker whose best is 30 points over replacement ranks below every
+running back worth more than that, even though every team will start one.
 
 1. **Positions and slots.** A *position* is a slot that holds one kind of player: hockey C, LW, RW,
    D, G; football QB, RB, WR, TE, K, D/ST, P and the single IDP slots. *Flex* slots (hockey F and
