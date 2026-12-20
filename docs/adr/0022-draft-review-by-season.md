@@ -1,4 +1,4 @@
-# 0022. Show the 2025-26 draft review as picks in draft order, scored under that season's rules
+# 0022. Show a league's draft review for any season, picks in draft order, scored under that season's rules
 
 - **Status:** Proposed
 - **Date:** 2026-12-20
@@ -7,8 +7,9 @@
 ## Context
 
 C2-11 adds the first page under a selected league (ADR 0020's `r.on "leagues", ...` tree): a review
-of a hockey league's 2025-26 draft. For every pick it shows who was taken, by whom, and how that
-player's 2025-26 season actually went. The backtest (C2-12) builds on it by adding the board's best
+of a hockey league's draft. For every pick it shows who was taken, by whom, and how that player's
+season actually went. It opens on 2025-26 (the issue), and one click moves to another season the
+league played or to the current one (maintainer, 2026-12-20). The backtest (C2-12) builds on it by adding the board's best
 available at each pick, so the shape chosen here is the one C2-12 extends.
 
 What the inputs give us (checked on `sports_ingest` `main` after M4-12, #137):
@@ -33,19 +34,19 @@ since the plan reviews "the user's picks" and the issue "every manager's picks".
 
 ## Decision
 
-### Scoring: the league's 2025-26 rules
+### Scoring: the league's rules for the season shown
 
-Points are 2025-26 stat lines rescored under the league's **2025-26** settings
-(`LeagueSettings#fetch(id, season: 2026)` → `ScoringRules.from_settings`). That is what the managers
+Points are the season's stat lines rescored under the league's settings **for that season**
+(`LeagueSettings#fetch(id, season:)` → `ScoringRules.from_settings`); for 2025-26 that's `season: 2026`. That is what the managers
 drafted for, so a pick is judged by the game it was made in. If the league changed its scoring since,
 the page shows the season's rules (a one-line note: "scored under this league's 2025-26 rules"). C2-12
 scores the board under the same rules, so the two pages agree.
 
 ### What a player's "finish" is
 
-A player's full 2025-26 **regular-season** total and games played, under those rules, no matter
+A player's full **regular-season** total for that season and games played, under those rules, no matter
 who rostered him during the season. Not points scored while on the drafting team, and not prorated
-(ADR 0003's `points` stays a total). A drafted player with no 2025-26 line (didn't play) shows 0
+(ADR 0003's `points` stays a total). A drafted player with no line that season (didn't play) shows 0
 points and 0 games and is flagged. A player ID the pool can't name shows as "ESPN player
 #&lt;id&gt;", with no points.
 
@@ -54,12 +55,11 @@ points and 0 games and is flagged. A player ID the pool can't name shows as "ESP
 Skaters and goalies are flagged the way C2-04 flags them ([ADR 0005](0005-value-over-replacement.md),
 PR #33), so the review and the board mark the same players:
 
-- **Skaters:** fewer than 60 games played in 2025-26 (`ValueBoard::MISSED_GAMES[:hockey]`).
-- **Goalies:** no games cutoff. Each gets a role from games played as a share of the season's games
-  (`ValueBoard::GOALIE_ROLES`: *starter* at 60% or more, *shared* 1A/1B from 35%, *backup* below), and
-  is flagged only when the 2025-26 role dropped from 2024-25. The page shows the role, so a 1A/1B
-  tandem reads as two shared goalies, not two flags. This needs goalies' 2024-25 games played too,
-  which `RescoreHistory` already reads with `seasons: [2025, 2026]`.
+- **Skaters:** fewer than 60 games played that season (`ValueBoard::MISSED_GAMES[:hockey]`).
+- **Goalies:** no games cutoff. Each gets C2-04's role for the season (starter, shared 1A/1B or
+  backup, read against his team's other goalies, as ADR 0005 settles it) and is flagged only when
+  that role dropped from the season before. The page shows the role, so a real 1A/1B pair reads as
+  two shared goalies, not two flags. This needs the previous season's goalie games too.
 
 The role and threshold logic is reused, not copied: if it's still private in `ValueBoard` when this
 is built, it moves to a small public helper both call. Thresholds stay C2-04's placeholders. It's a
@@ -88,26 +88,39 @@ request in `sports_ingest` to read ESPN's per-pick auto-draft field, then a mark
 ### The user's own team
 
 The app finds it at run time by matching the configured SWID (`SPORTS_INGEST_ESPN_SWID`) against
-each 2025-26 `FantasyTeam#owner_ids`, compared case-insensitively with braces as ESPN writes them.
+each `FantasyTeam#owner_ids` for the season shown, compared case-insensitively with braces as ESPN writes them.
 Only the matched team ID leaves that comparison: no SWID reaches the page, a log line or an error.
 
 The page lists **every manager's picks** (the issue), with the user's picks highlighted, and a
 "My picks" filter (`?team=mine`). If no team matches (the user joined the league later, or the
-cookies belong to someone else), the page says "Your team wasn't found in this league's 2025-26
+cookies belong to someone else), the page says "Your team wasn't found in this league that
 season" and shows everyone's picks. Demo mode marks one invented team as the user's.
 
 ### The page
 
 - **Route:** `GET /leagues/hockey/:league_id/draft-review`, linked from the hockey league's page.
   Football leagues don't get the link until C2-13.
-- **The season is fixed to 2025-26** (ESPN `fhl` 2026) as a constant in one place, not a URL
-  parameter; C2-13 and 2026-27 can open that up.
+- **A season picker on the page.** The season is the `?season=` ESPN ID the app shell already
+  carries on league pages (ADR 0020; under `/leagues/hockey/...` it names one game, so it's
+  unambiguous). With none, the page opens on the **last completed season**
+  (`Season.current(:hockey) - 1`, 2025-26 today). A row of links above the table goes to the
+  current season and the three before it (matching `RescoreHistory::DEFAULT_LOOKBACK`), plus
+  "earlier" and "later" arrows, each one click. A season the league didn't play shows "No history
+  for this season". The gem has no list of a league's past seasons, so the links don't hide seasons
+  the league missed; a `proposed` consumer request can add that later if it gets in the way.
+- **Past and current seasons read differently.** A past season's draft comes from
+  `Drafts#history`; the current season's from `Drafts#fetch` (history 404s on the current season,
+  ADR 0137 in `sports_ingest`). Settings and rosters already pick the right endpoint.
+- **The current season is in progress,** so its points and games are **to date**. The page says
+  "season in progress, points to date" and shows no missed-time flags or goalie roles for it, since
+  nobody has reached 60 games yet. Before the current season's draft, the page says the draft
+  hasn't happened.
 - **One table in draft order:** overall pick, round and pick in round, team (name, owners), player,
-  position, 2025-26 points, games played, goalie role, and marks (Keeper, missed time). Team and
+  position, the season's points, games played, goalie role, and marks (Keeper, missed time). Team and
   player names come from ESPN at run time and are escaped (ADR 0020).
-- **Empty and error states:** a league with no 2025-26 season (`NotFound` from `Drafts#history`)
+- **Empty and error states:** a league with no draft for the season (`NotFound`)
   shows "No history for this season"; a draft that ESPN says wasn't completed (`drafted` false)
-  shows "This league's 2025-26 draft wasn't completed"; auth and other ESPN errors use ADR 0020's
+  shows "This league's draft for that season wasn't completed"; auth and other ESPN errors use ADR 0020's
   error pages.
 - **Code:** a `DraftTools::DraftReview` class that takes the draft, settings, rosters and rescored
   seasons and returns rows, so it's testable offline without the web layer, plus a source object the
@@ -124,6 +137,11 @@ season" and shows everyone's picks. Demo mode marks one invented team as the use
 - **Leave keepers out.** Simpler for C2-12, but the review then misses part of each manager's draft.
 - **Infer traded picks from round-one order.** Breaks on keepers, linear drafts and mid-draft
   trades, and would be wrong without saying so.
+- **Fix the page to 2025-26.** What the issue asked, but the maintainer wants one click to other
+  seasons, and the page needs nothing new to take a season.
+- **Fold #34 (a per-game season picker on the home page) into this.** #34 solves `/` showing two
+  games at once; a league page has one game, so `?season=` already works here. #34 stays its own
+  `proposed` ticket, and its switcher can link to this page with the same parameter.
 - **Show only the user's picks.** What the plan's summary said, but the issue asks for every
   manager's, and C2-12 scores every manager. The filter gives the user's view in one click.
 - **Find the user's team by display name.** Names aren't unique or stable, and the user would have
@@ -135,8 +153,9 @@ season" and shows everyone's picks. Demo mode marks one invented team as the use
   `proposed` consumer request filed only if the maintainer wants them.
 - C2-12 reuses `DraftReview`'s rows and adds best-available columns. It must skip keepers' picks and
   remove kept players from the board before the first pick.
-- The page reads the player pool, NHL season stats and the player map for 2025-26 on first load.
-  `sports_ingest`'s cache makes later loads quick; the first can take several seconds.
+- The page reads the player pool, NHL season stats and the player map for the season (and the one
+  before, for goalie roles) on first load. `sports_ingest`'s cache makes later loads quick; the first
+  load of each season can take several seconds.
 - The flag depends on C2-04 (PR #33) merging first, or on whichever of the two lands second
   extracting the shared helper.
 - Real leagues are checked only in a local run with the maintainer's own cookies, shown to him
