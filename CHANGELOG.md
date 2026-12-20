@@ -30,6 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   says why. `CLAUDE.md` gains the workflow rules (tickets approved in conversation, `proposed`
   follow-ups, `needs-decision` draft PRs, review before ready). Spawned sessions see the issue's
   labels. ADR 0021.
+- ADR 0019 (C2-09): ESPN's 2025-26 hockey projections are preseason, so the backtest uses them.
+  ESPN's public 2025-26 ADP is gone; the league's own draft order is the comparison bar instead.
 
 ### Changed
 
