@@ -173,6 +173,18 @@ RSpec.describe DraftTools::ValueBoard do
     end
   end
 
+  it "measures goalies against an 84-game season from 2026-27, and takes an override" do
+    eligibility = {1 => %w[G]}
+    history = [history(1, 2025, 50), history(1, 2026, 50)]
+    rows = by_id(described_class.new(hockey).build([player(1, 9, season: 2027)], eligibility: eligibility,
+      history: history))
+    # 50 of 82 is a starter (61%); 50 of 84 is shared (59.5%).
+    expect(rows[1].goalie_roles).to eq(2025 => :starter, 2026 => :shared)
+    override = described_class.new(hockey, season_games: {2026 => 82})
+    expect(by_id(override.build([player(1, 9, season: 2027)], eligibility: eligibility, history: history))[1]
+      .goalie_roles).to eq(2025 => :starter, 2026 => :starter)
+  end
+
   it "reads eligibility from the player pool's lines" do
     line = Struct.new(:player_id, :eligible_slots)
     expect(described_class.eligibility([line.new(1, %w[C F]), line.new(2, nil)])).to eq(1 => %w[C F], 2 => [])

@@ -34,7 +34,8 @@ module DraftTools
     # Injured reserve: not counted toward replacement.
     INJURED_RESERVE = "IR"
 
-    # Games-played thresholds under which a season is flagged, for a full-length season. Placeholders.
+    # Games-played thresholds under which a season is flagged, for a season of
+    # {SeasonGames::REFERENCE} games; scaled to each season's length. Placeholders.
     MISSED_GAMES = {hockey: 60, football: 12}.freeze
 
     # Goalie roles by share of the season's games: at least +:starter+ is a starter, at least
@@ -107,8 +108,10 @@ module DraftTools
     # @param missed_games [Integer, nil] games threshold for a full-length season; {MISSED_GAMES} by default
     # @param goalie_roles [Hash{Symbol => Float}] shares as {GOALIE_ROLES}
     # @param cap_multiple [Numeric] see {DEFAULT_CAP_MULTIPLE}
+    # @param season_games [Hash{Integer => Integer}] start year => games per team, overriding {SeasonGames}
     # @raise [ArgumentError] for an unknown game, no teams, or no starting slots
-    def initialize(settings, missed_games: nil, goalie_roles: GOALIE_ROLES, cap_multiple: DEFAULT_CAP_MULTIPLE)
+    def initialize(settings, missed_games: nil, goalie_roles: GOALIE_ROLES, cap_multiple: DEFAULT_CAP_MULTIPLE,
+      season_games: {})
       @game = game_of(settings[:game])
       @teams = Integer(settings.fetch(:size))
       raise ArgumentError, "a league needs at least one team" unless teams.positive?
@@ -122,6 +125,7 @@ module DraftTools
       @missed_games = missed_games || MISSED_GAMES.fetch(game)
       @goalie_roles = goalie_roles
       @cap_multiple = cap_multiple
+      @season_games = season_games
     end
 
     # Positions: starting slots that hold one kind of player.
@@ -131,17 +135,12 @@ module DraftTools
       starting_slots.keys - FLEX_SLOTS.fetch(game).keys
     end
 
-    # Games each team plays in a season, by start year. Shortened NHL seasons and the NFL's move to
-    # 17 games are known; anything else is a full season.
+    # Games each team plays in a season: the +season_games+ given, else {SeasonGames}.
     #
     # @param season [Integer] start year
     # @return [Integer]
     def season_games(season)
-      if game == :hockey
-        {2012 => 48, 2019 => 70, 2020 => 56}.fetch(season, 82)
-      else
-        (season >= 2021) ? 17 : 16
-      end
+      @season_games.fetch(season) { SeasonGames.for(game, season) }
     end
 
     # Each player's eligible slots from the player pool's lines for the season being valued
@@ -301,7 +300,7 @@ module DraftTools
 
     # Seasons under the threshold, scaled to the season's length.
     def short(by_year)
-      full = (game == :hockey) ? 82 : 17
+      full = SeasonGames::REFERENCE.fetch(game)
       by_year.filter_map do |year, games|
         year if games && games < (@missed_games * season_games(year).to_f / full)
       end

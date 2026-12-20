@@ -64,7 +64,8 @@ such as 2020-21's 56 games). A season with unknown games played is shown
 as unknown and not flagged. No number is adjusted.
 
 **Goalies get a role per season instead of the games flag:** their games played as a share of the
-games each team played that season (82, or fewer in a shortened season). *Starter* at 60% or more, *shared* (1A/1B) from 35% to 60%,
+games each team played that season (82, 84 from 2026-27, or fewer in a shortened season; a
+per-season table until `sports_ingest#141` provides it). *Starter* at 60% or more, *shared* (1A/1B) from 35% to 60%,
 *backup* under 35% (placeholders). A tandem shows as two shared goalies, not two flags. A goalie
 is flagged only when their role drops from the season before (starter to shared or backup), which
 is what a missed-time flag means for a goalie. Measuring against the season's length rather than one
