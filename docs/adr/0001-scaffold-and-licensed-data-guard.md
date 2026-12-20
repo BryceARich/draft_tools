@@ -1,6 +1,6 @@
 # 0001. Mirror the library's docs layout and copy its licensed-data guard
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-24
 - **Issue:** #1
 

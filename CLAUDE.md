@@ -60,7 +60,23 @@ it's a heuristic: if a staged file looks like a real export, stop and say so.
 Read the issue and its "Blocked by" list, do only what it asks, check its Definition of Done, then
 open a PR that says `Closes #N`. Update `docs/RESUME.md` when status changes.
 
+## Workflow rules
+
+- **The maintainer approves tickets in conversation.** File a ticket without `proposed` only after
+  BryceARich has agreed to it in the conversation; it starts once its blockers close.
+- **Anything else Claude files gets `proposed`** and doesn't start. The maintainer approves it by
+  removing the label; never remove `proposed` yourself. `ready-issues` checks the label's events.
+- **Never file around an approved ticket.** If a follow-up would contradict one, add `proposed` to
+  that ticket so it doesn't start, comment saying why, and ask the maintainer whether the plan still
+  fits. He removes the label to approve it again.
+- **`needs-decision` tickets** open a draft PR with only the ADR and your reading of the acceptance
+  criteria, then wait for the maintainer's approval before writing code.
+- **Review before ready.** Run the `code-review` skill before marking a PR ready. Page changes also get
+  a browser click-through in demo mode (invented data only, so evidence can go in the PR), in
+  addition to specs.
+- **ADRs** move from Proposed to Accepted when the maintainer approves them.
+
 **`/spawn_unblocked [max] [--dry-run]`**, run in the Claude desktop app after a merge, starts a session
-in its own worktree for each ready issue (at most 3 by default), with Remote Control on. Issues opened
+in its own worktree for each issue `ready-issues` lists (at most 3 by default), with Remote Control on. Issues opened
 by people with no role on the repo are skipped, and sessions read only comments by people
 with one; keep it that way. Blockers can be in another repo (`BryceARich/sports_ingest#33`).

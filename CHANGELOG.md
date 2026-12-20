@@ -25,3 +25,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `.github/rulesets/main.json` ("Protect main": code-owner approval, required `Licensed-data guard` and
   `Specs` checks, no deletion or force-push), modelled on `nhl_scoreboard`; the maintainer imports it
   once, see `docs/SETUP.md`. The `CODEOWNERS` comment now says approval is required (#13).
+- Proposed gate (C2-15): `ready-issues` and `/spawn_unblocked` skip issues labeled `proposed`, and
+  issues whose `proposed` label anyone but BryceARich removed, checked in the issue's events; `--all`
+  says why. `CLAUDE.md` gains the workflow rules (tickets approved in conversation, `proposed`
+  follow-ups, `needs-decision` draft PRs, review before ready). Spawned sessions see the issue's
+  labels. ADR 0021.
+
+### Changed
+
+- ADRs 0001 to 0004 are Accepted, and an ADR is now accepted when the maintainer approves it.

@@ -2,24 +2,37 @@
 
 Start here after time away. Setup and commands are in [`SETUP.md`](SETUP.md).
 
-_Last updated: 2026-12-20 (C2-03)._
+_Last updated: 2026-12-20 (C2-15)._
 
 ## Current status
 
-C2-00 (scaffold), C2-01 (`DraftTools::ScoringRules`, ADR 0002) C2-02 (`DraftTools::RescoreHistory`, ADR 0003) and C2-03 (`DraftTools::ProjectionBlend`, ADR 0004) are library classes. **There is no app to run yet**, so setup ends at passing specs.
-Getting it running on a clean machine from this file is carried over to C2-05 (#6).
+C2-00 (scaffold), C2-01 (`DraftTools::ScoringRules`, ADR 0002), C2-02 (`DraftTools::RescoreHistory`,
+ADR 0003), C2-08 (games played) and C2-03 (`DraftTools::ProjectionBlend`, ADR 0004) are library
+classes. **There is no app to run yet**, so setup ends at passing specs. C2-10 (#20) builds the first
+page, a league switcher with a demo mode, and runs it on a clean machine from `SETUP.md`.
+
+The C2 plan: prove the draft approach on a local page before the 2027 drafts, hockey first. A 2025-26
+hockey draft review leads to a backtest (best available at each pick vs. how players finished), then
+the same for football, ending in a live-board dry run. Nothing league-specific enters git; leagues come
+from whoever's ESPN cookies are set.
 
 ## Next issues
 
 All are on GitHub: <https://github.com/BryceARich/draft_tools/issues>.
 
-`script/claude/ready-issues --all` shows what is ready now; `/spawn_unblocked` starts it.
+Issues labeled `proposed` wait for the maintainer (see `CLAUDE.md`, "Workflow rules").
+`script/claude/ready-issues --all` shows what is ready now and why the rest isn't; `/spawn_unblocked`
+starts it.
 
 | Issue | Waits on |
 |---|---|
-| C2-04 Value over replacement (#5) | #4 (in review) |
-| C2-05 Draft board UI (#6), C2-07 Hockey categories vs. points (#8) | #5 |
-| C2-06 Mock draft board (#7) | #6 |
+| C2-09 Check 2025-26 preseason projections (#19), C2-10 App shell with league switcher (#20) | Nothing: decision first |
+| C2-04 Value over replacement (#5) | `sports_ingest#137` (past-season settings and rosters) |
+| C2-11 2025-26 draft review (#22) | #20, `sports_ingest#137` |
+| C2-14 Value board as of a past date (#23) | #5, #19 |
+| C2-12 Backtest: best available at each pick (#24) | #22, #23 |
+| C2-13 Football review and backtest (#25), C2-06 Live draft board and dry run (#7) | #24 |
+| C2-07 Hockey categories (#8), and `proposed` #26, #27 | Later |
 
 ## Yearly draft-prep runbook
 
@@ -48,7 +61,7 @@ replaces its text with the real command.
    and league settings to a dated folder **outside this repo**. It can hold licensed data.
 3. **Load the scoring rules.** `DraftTools::ScoringRules.from_settings(...)` from ESPN league
    settings, or `.from_json(...)` from a saved file; save with `#to_json`. `saved.diff(espn_rules)` should be `{}`. Check the result against ESPN's scoring page.
-4. **Run a mock draft** _(pending: C2-05, C2-06)_. Do one from the snapshot with the network off
+4. **Run a mock draft** _(pending: C2-06)_. Do one from the snapshot with the network off
    (`sports_ingest` M7-02) before draft day.
 
 ## Known gotchas

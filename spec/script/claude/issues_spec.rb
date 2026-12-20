@@ -9,7 +9,7 @@ RSpec.describe ReadyIssues do
   end
 
   def reason(issue, **over)
-    described_class.skip_reason(issue, blockers: {}, status: "Todo", pr_issues: [], branches: [], **over)
+    described_class.skip_reason(issue, proposed_cleared_by: nil, blockers: {}, status: "Todo", pr_issues: [], branches: [], **over)
   end
 
   it "names the label and branch from the title" do
@@ -37,6 +37,35 @@ RSpec.describe ReadyIssues do
 
   it "skips issues from people with no role on the repo" do
     expect(reason(issue(association: "NONE"))).to match(/no role/)
+  end
+
+  it "starts an issue that was never proposed, with no label needed" do
+    expect(reason(issue)).to be_nil
+  end
+
+  it "skips a proposed issue, even with every blocker closed" do
+    expect(reason(issue(labels: ["proposed"]))).to eq("labeled proposed, waiting for BryceARich")
+  end
+
+  it "starts a proposed issue only once the maintainer removed the label" do
+    expect(reason(issue, proposed_cleared_by: "BryceARich")).to be_nil
+    expect(reason(issue, proposed_cleared_by: "BryceAIRich")).to eq("proposed removed by BryceAIRich, not BryceARich")
+    expect(reason(issue, proposed_cleared_by: "unknown")).to eq("proposed removed by unknown, not BryceARich")
+  end
+
+  it "reads who removed proposed from the issue's events, and skips the call while it's still on" do
+    expect(described_class.proposed_remover(issue(labels: ["proposed"]))).to be_nil
+    allow(described_class).to receive(:run).and_return(%(["labeled","BryceAIRich"]\n["unlabeled","BryceARich"]\n))
+    expect(described_class.proposed_remover(issue)).to eq("BryceARich")
+    expect(described_class).to have_received(:run).with("gh", "api", "repos/BryceARich/draft_tools/issues/2/events",
+      "--paginate", "--jq", a_string_including('.label.name == "proposed"'))
+  end
+
+  it "has no remover for an issue never proposed, and an unknown one when the events end on a label add" do
+    allow(described_class).to receive(:run).and_return("")
+    expect(described_class.proposed_remover(issue)).to be_nil
+    allow(described_class).to receive(:run).and_return(%(["unlabeled","BryceARich"]\n["labeled","BryceAIRich"]\n))
+    expect(described_class.proposed_remover(issue)).to eq("unknown")
   end
 
   it "skips issues already taken" do

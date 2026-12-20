@@ -1,6 +1,6 @@
 # 0003. Rescore history from raw stat lines
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-19
 - **Issue:** #3
 

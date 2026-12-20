@@ -21,7 +21,7 @@ on the pre-commit licensed-data guard. There is no app to start yet ([`RESUME.md
 |---|---|
 | Tests | `bundle exec rspec` |
 | Check for licensed data | `script/licensed-data-guard --all` (the hook checks staged files) |
-| Issues ready to start (`--all` for the rest) | `script/claude/ready-issues` |
+| Issues with blockers closed, not waiting as `proposed` (`--all` for the rest) | `script/claude/ready-issues` |
 | Start sessions for them (Claude desktop app) | `/spawn_unblocked [max] [--dry-run]` |
 
 ## Protecting `main` (maintainer, once)
