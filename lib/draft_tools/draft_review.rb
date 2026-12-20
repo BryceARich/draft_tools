@@ -55,8 +55,12 @@ module DraftTools
     # @!attribute [r] missed_time
     #   @return [Boolean, nil] the missed-time flag; +nil+ when it can't be judged (a season in
     #     progress, or a goalie with no role)
+    # @!attribute [r] role_up
+    #   @return [Boolean] a goalie whose role rose from the season before (backup to shared or
+    #     starter, shared to starter): the good-news counterpart of a dropped role
     Row = Struct.new(:overall_pick, :round, :round_pick, :team_id, :team_name, :owners, :mine, :player_id,
-      :player_name, :position, :points, :games_played, :keeper, :goalie_role, :missed_time, keyword_init: true)
+      :player_name, :position, :points, :games_played, :keeper, :goalie_role, :missed_time, :role_up,
+      keyword_init: true)
 
     # Finds the user's own team from the SWID cookie, without the SWID ever leaving this method.
     #
@@ -92,8 +96,8 @@ module DraftTools
     #   seasons may not cover
     # @param my_team_id [Integer, nil] the user's team, from {.my_team_id}
     # @param in_progress [Boolean] the season isn't over, so points are to date and nothing is flagged
-    # @param goalie_roles [Hash{Integer => Hash}] ESPN player ID => +{role:, dropped:}+, from C2-04's
-    #   goalie roles; a goalie missing here gets no role and no flag
+    # @param goalie_roles [Hash{Integer => Hash}] ESPN player ID => +{role:, dropped:, rose:}+, from
+    #   C2-04's goalie roles; a goalie missing here gets no role and no flag
     def initialize(draft:, teams:, seasons:, players: {}, my_team_id: nil, in_progress: false, goalie_roles: {})
       @draft = draft
       @teams = teams.to_h { |team| [team[:id], team] }
@@ -138,7 +142,8 @@ module DraftTools
         mine: !@my_team_id.nil? && pick.team_id == @my_team_id, player_id: pick.player_id,
         player_name: name || "ESPN player ##{pick.player_id}", position: position,
         points: season ? season.points : (0.0 if name), games_played: games, keeper: pick.keeper == true,
-        goalie_role: role && role[:role], missed_time: missed_time(position, games, role))
+        goalie_role: role && role[:role], missed_time: missed_time(position, games, role),
+        role_up: !@in_progress && role && role[:rose] == true || false)
     end
 
     def missed_time(position, games, role)

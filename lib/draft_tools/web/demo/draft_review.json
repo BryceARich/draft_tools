@@ -387,7 +387,8 @@
    "points": 253.2,
    "games_played": 58,
    "goalie_role": "starter",
-   "role_dropped": false
+   "role_dropped": false,
+   "role_rose": true
   },
   {
    "player_id": 9010,

@@ -78,6 +78,17 @@ RSpec.describe DraftTools::DraftReview do
       expect(kept.to_h.values_at(:goalie_role, :missed_time)).to eq([:shared, false])
       expect(dropped.to_h.values_at(:goalie_role, :missed_time)).to eq([:backup, true])
     end
+
+    it "mark a goalie whose role rose, and only him" do
+      rose = review(goalie_roles: {30 => {role: :starter, dropped: false, rose: true}}).rows
+      expect(rose[2].to_h.values_at(:role_up, :missed_time)).to eq([true, false])
+      expect(rose.values_at(0, 1, 3).map(&:role_up).uniq).to eq([false])
+    end
+
+    it "aren't marked as moving up while the season is in progress" do
+      row = review(in_progress: true, goalie_roles: {30 => {role: :starter, rose: true}}).rows[2]
+      expect(row.role_up).to be(false)
+    end
   end
 
   it "flags nobody while the season is in progress" do

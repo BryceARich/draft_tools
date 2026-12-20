@@ -60,6 +60,8 @@ PR #33), so the review and the board mark the same players:
   backup, read against his team's other goalies, as ADR 0005 settles it) and is flagged only when
   that role dropped from the season before. The page shows the role, so a real 1A/1B pair reads as
   two shared goalies, not two flags. This needs the previous season's goalie games too.
+- **Goalies who moved up** (backup to shared or starter, shared to starter) get a positive
+  "Role up" mark in green, the good-news side of the same comparison (maintainer, 2026-12-20).
 
 The role and threshold logic is reused, not copied: if it's still private in `ValueBoard` when this
 is built, it moves to a small public helper both call. Thresholds stay C2-04's placeholders. It's a

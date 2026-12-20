@@ -202,7 +202,7 @@ RSpec.describe DraftTools::Web::App do
       expect(last_response.status).to eq(200)
       expect(page).to include("Draft review", "2025-26", "Scored under this league's 2025-26 rules")
       expect(page.scan(%r{<tr( class="mine")?>}).size).to eq(32) # the header row and 31 picks
-      expect(page).to include("Keeper", "Missed time", "ESPN player #9999")
+      expect(page).to include("Keeper", "Missed time", "Role up", "ESPN player #9999")
     end
 
     it "links one click to the current season and the three before it, and earlier and later" do

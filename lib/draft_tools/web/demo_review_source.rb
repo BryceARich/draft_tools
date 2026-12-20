@@ -72,7 +72,8 @@ module DraftTools
 
       def goalie_roles
         @data[:players].select { |player| player[:goalie_role] }.to_h do |player|
-          [player[:player_id], {role: player[:goalie_role].to_sym, dropped: player[:role_dropped] == true}]
+          [player[:player_id], {role: player[:goalie_role].to_sym, dropped: player[:role_dropped] == true,
+            rose: player[:role_rose] == true}]
         end
       end
     end

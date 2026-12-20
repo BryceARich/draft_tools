@@ -39,3 +39,4 @@ code { background: #eef0f4; padding: 0 0.25rem; border-radius: 3px; }
 .tag { display: inline-block; border: 1px solid var(--line); border-radius: 3px; padding: 0 0.3rem; font-size: 0.75rem; margin-right: 0.25rem; }
 .tag.you { border-color: var(--accent); color: var(--accent); }
 .tag.flag { background: var(--warn-bg); border-color: #e8c766; }
+.tag.good { background: #e6f6ea; border-color: #7cc49a; color: #1e6b3a; }
