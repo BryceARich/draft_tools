@@ -92,6 +92,12 @@ a page can explain a value.
 - **Value at the player's default position only.** Ignores the eligibility the maintainer asked for.
 - **One games threshold for goalies too** (60, or a lower 40). In 2025-26 only 1 of 97 goalies
   played 60 games (ESPN's public pool); any single number flags both halves of a tandem.
+- **Time picks against the other teams** (take a low-ceiling position such as football D/ST late,
+  but before a run on it empties the pool). The maintainer raised it on 2026-12-20. It depends on
+  draft state (picks made, teams' needs, picks until your next turn), which a static board doesn't
+  have. Value over replacement already pushes low-ceiling positions down, since their best players
+  sit few points above replacement. The timing belongs to best-for-need suggestions (#26) on the live
+  board (C2-06, #7), not here.
 - **Prorate or discount injured seasons.** Ruled out by the maintainer: flag, don't adjust.
 
 ## Consequences
