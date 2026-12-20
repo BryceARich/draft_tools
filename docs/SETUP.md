@@ -24,6 +24,21 @@ on the pre-commit licensed-data guard. There is no app to start yet ([`RESUME.md
 | Issues ready to start (`--all` for the rest) | `script/claude/ready-issues` |
 | Start sessions for them (Claude desktop app) | `/spawn_unblocked [max] [--dry-run]` |
 
+## Protecting `main` (maintainer, once)
+
+`.github/rulesets/main.json` is the "Protect main" ruleset: one approving review from a code owner
+(`.github/CODEOWNERS`), no deletion or force-push, and the `Licensed-data guard` and `Specs` checks must
+pass. GitHub does not apply a ruleset file by itself. The maintainer imports it once, either under
+Settings → Rules → Rulesets → New ruleset → Import a ruleset, or:
+
+```bash
+gh api repos/BryceARich/draft_tools/rulesets --method POST --input .github/rulesets/main.json
+```
+
+Claude sessions never import it. Repository admins can bypass it on their own PRs only (`bypass_mode:
+pull_request`), because GitHub does not allow approving your own PR. If a workflow job is renamed, update
+the `context` names in the file and re-import.
+
 ## Where things live
 
 | Path | Contents |
@@ -32,7 +47,7 @@ on the pre-commit licensed-data guard. There is no app to start yet ([`RESUME.md
 | `CLAUDE.md`, `CONTRIBUTING.md` | Rules and workflow |
 | `lib/` | `DraftTools` code (`scoring_rules.rb`, `rescore_history.rb`) |
 | `docs/` | RESUME, SETUP, ARCHITECTURE, ADRs; one file per topic |
-| `.github/` | Issue and PR templates, CODEOWNERS, CI |
+| `.github/` | Issue and PR templates, CODEOWNERS, CI, `rulesets/main.json` |
 | `script/licensed-data-guard`, `.githooks/` | Licensed-data guard and its hook |
 | `.claude/commands/`, `script/claude/` | `/spawn_unblocked` and the script it uses |
 | Exports, snapshots | **Outside the repo**; `/data/`, `/exports/`, `/snapshots/` are gitignored |
