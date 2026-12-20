@@ -136,14 +136,14 @@ module DraftTools
       position = known[:position]
       name = season&.full_name || known[:name]
       games = season ? season.games_played.to_i : (0 if name)
-      role = @goalie_roles[pick.player_id] if position == GOALIE
+      role = @goalie_roles[pick.player_id] if position == GOALIE && !@in_progress
       Row.new(overall_pick: pick.overall_pick, round: pick.round, round_pick: pick.round_pick,
         team_id: pick.team_id, team_name: team[:name] || "Team #{pick.team_id}", owners: Array(team[:owners]),
         mine: !@my_team_id.nil? && pick.team_id == @my_team_id, player_id: pick.player_id,
         player_name: name || "ESPN player ##{pick.player_id}", position: position,
         points: season ? season.points : (0.0 if name), games_played: games, keeper: pick.keeper == true,
         goalie_role: role && role[:role], missed_time: missed_time(position, games, role),
-        role_up: !@in_progress && role && role[:rose] == true || false)
+        role_up: role ? role[:rose] == true : false)
     end
 
     def missed_time(position, games, role)

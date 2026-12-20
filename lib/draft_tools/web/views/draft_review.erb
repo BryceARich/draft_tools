@@ -5,6 +5,7 @@
 
   <nav class="seasons" aria-label="Seasons">
     <a href="<%= review_path(game, league, season: season - 1, mine: mine) %>" rel="prev">← Earlier</a>
+    <% if season < current - 3 %><strong aria-current="page"><%= season_label(game, season) %></strong><% end %>
     <% ((current - 3)..current).each do |year| %>
       <a href="<%= review_path(game, league, season: year, mine: mine) %>"<%== year == season ? ' aria-current="page"' : "" %>><%= season_label(game, year) %><%= " (current)" if year == current %></a>
     <% end %>

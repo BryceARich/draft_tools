@@ -227,6 +227,7 @@ RSpec.describe DraftTools::Web::App do
       get path, season: "2023"
       expect(last_response.status).to eq(200)
       expect(page).to include("No history for this season")
+      expect(page).to include('<strong aria-current="page">2022-23</strong>')
     end
 
     it "marks the user's picks and filters to them, keeping the season" do

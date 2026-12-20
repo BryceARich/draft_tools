@@ -94,6 +94,7 @@ RSpec.describe DraftTools::DraftReview do
   it "flags nobody while the season is in progress" do
     rows = review(in_progress: true, goalie_roles: {30 => {role: :backup, dropped: true}}).rows
     expect(rows.map(&:missed_time).uniq).to eq([nil])
+    expect(rows[2].goalie_role).to be_nil
     expect(review(in_progress: true)).to be_in_progress
   end
 
