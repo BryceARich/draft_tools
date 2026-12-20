@@ -215,9 +215,11 @@ RSpec.describe DraftTools::ValueBoard do
       .goalie_roles).to eq(2025 => :starter, 2026 => :starter)
   end
 
-  it "reads eligibility from the player pool's lines" do
+  it "reads eligibility from the season's lines, falling back to earlier seasons" do
     line = Struct.new(:player_id, :eligible_slots)
-    expect(described_class.eligibility([line.new(1, %w[C F]), line.new(2, nil)])).to eq(1 => %w[C F], 2 => [])
+    this_season = [line.new(1, %w[C F]), line.new(2, nil)]
+    last_season = [line.new(1, %w[LW F]), line.new(2, %w[D]), line.new(3, %w[G])]
+    expect(described_class.eligibility(this_season, last_season)).to eq(1 => %w[C F], 2 => %w[D], 3 => %w[G])
   end
 
   it "treats a position limit of 0 as no limit" do

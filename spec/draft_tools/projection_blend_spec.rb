@@ -62,7 +62,7 @@ RSpec.describe DraftTools::ProjectionBlend do
     let(:pool) { instance_double(SportsIngest::ESPN::Read::PlayerPool, current_season: 2026) }
 
     def line(year, yards)
-      line_class.new(player_id: 1, full_name: "Test QB", pro_team_id: 1, default_position_id: 1, game: :football,
+      line_class.new(player_id: 1, full_name: "Test QB", pro_team_id: 1, default_position_id: 1, eligible_slots: [], game: :football,
         season: year, stats: {"3" => yards})
     end
 

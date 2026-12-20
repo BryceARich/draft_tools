@@ -10,7 +10,7 @@ RSpec.describe DraftTools::RescoreHistory do
   # Invented values; 3 = passing yards, 4 = passing TDs, 20 = interceptions, 53 = receptions, "99" is unscored.
   let(:lines) do
     [2025, 2024].map do |year|
-      line_class.new(player_id: 1, full_name: "Test QB", pro_team_id: 1, default_position_id: 1, game: :football,
+      line_class.new(player_id: 1, full_name: "Test QB", pro_team_id: 1, default_position_id: 1, eligible_slots: [], game: :football,
         season: year, stats: {"3" => 4000, "4" => 30, "20" => 10, "53" => 0, "99" => 12})
     end
   end
@@ -24,7 +24,7 @@ RSpec.describe DraftTools::RescoreHistory do
 
   it "adds games played and points per game without changing points" do
     with_gp = lines.map do |l|
-      line_class.new(player_id: 1, full_name: "Test QB", pro_team_id: 1, default_position_id: 1, game: :football,
+      line_class.new(player_id: 1, full_name: "Test QB", pro_team_id: 1, default_position_id: 1, eligible_slots: [], game: :football,
         season: l.season, stats: l.stats.merge("210" => 16))
     end
     season = described_class.new(rules).rescore(with_gp).first
@@ -35,7 +35,7 @@ RSpec.describe DraftTools::RescoreHistory do
 
   it "leaves points per game nil when games played is missing or 0" do
     expect(described_class.new(rules).rescore(lines).first.to_h.values_at(:games_played, :points_per_game)).to eq([nil, nil])
-    zero = line_class.new(player_id: 1, full_name: "Test QB", pro_team_id: 1, default_position_id: 1, game: :football,
+    zero = line_class.new(player_id: 1, full_name: "Test QB", pro_team_id: 1, default_position_id: 1, eligible_slots: [], game: :football,
       season: 2025, stats: {"4" => 1, "210" => 0})
     season = described_class.new(rules).rescore([zero]).first
     expect([season.games_played, season.points_per_game]).to eq([0, nil])
@@ -68,7 +68,7 @@ RSpec.describe DraftTools::RescoreHistory, "with NHL stats" do
   end
   let(:espn) do
     SportsIngest::ESPN::Read::PlayerStats.new(player_id: 7, full_name: "Test Skater", pro_team_id: 1,
-      default_position_id: 1, game: :hockey, season: 2025, stats: {"13" => 99, "14" => 99, "31" => 100})
+      default_position_id: 1, eligible_slots: [], game: :hockey, season: 2025, stats: {"13" => 99, "14" => 99, "31" => 100})
   end
   let(:nhl_row) do
     stats = SportsIngest::NHL::StatLine.new(season: 2025, game_type: :regular, league: "NHL", goals: 30, assists: 40,
@@ -93,7 +93,7 @@ RSpec.describe DraftTools::RescoreHistory, "with NHL stats" do
 
   it "takes games played from the NHL row, and ESPN's when the join missed" do
     espn_gp = SportsIngest::ESPN::Read::PlayerStats.new(player_id: 7, full_name: "Test Skater", pro_team_id: 1,
-      default_position_id: 1, game: :hockey, season: 2025, stats: {"13" => 99, "30" => 80})
+      default_position_id: 1, eligible_slots: [], game: :hockey, season: 2025, stats: {"13" => 99, "30" => 80})
     nhl = described_class.new(rules).rescore([espn_gp], nhl_lines: {[7, 2025] => nhl_row_gp}).first
     expect(nhl.games_played).to eq(70)
     expect(nhl.points_per_game * 70).to be_within(1e-9).of(nhl.points)

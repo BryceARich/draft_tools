@@ -151,16 +151,20 @@ module DraftTools
       @season_games.fetch(season) { SeasonGames.for(game, season) }
     end
 
-    # Each player's eligible slots from the player pool's lines for the season being valued
-    # (+sports_ingest+ +PlayerStats#eligible_slots+), ready for {#build}.
+    # Each player's eligible slots from the player pool's lines (+sports_ingest+
+    # +PlayerStats#eligible_slots+), ready for {#build}. Give the season being valued first, then
+    # earlier seasons as a fallback: a player with no line that season (no projection, or not played
+    # yet) takes the most recent eligibility found. The first set that has a player wins.
     #
-    # @param lines [Array<#player_id, #eligible_slots>] such as +PlayerPool#projected_stats(seasons: [season])+
+    # @param line_sets [Array<Array<#player_id, #eligible_slots>>] lines, best source first
     # @return [Hash{Integer => Array<String>}] ESPN player ID => slot names
-    # @example
-    #   lines = pool.projected_stats(seasons: [2026])
-    #   board.build(blended, eligibility: DraftTools::ValueBoard.eligibility(lines), history: history)
-    def self.eligibility(lines)
-      lines.to_h { [it.player_id, Array(it.eligible_slots)] }
+    # @example The season's projections, then last season's actuals
+    #   eligibility = DraftTools::ValueBoard.eligibility(pool.projected_stats(seasons: [2026]),
+    #     pool.actual_stats(seasons: [2025]))
+    def self.eligibility(*line_sets)
+      line_sets.each_with_object({}) do |lines, slots|
+        lines.each { |line| slots[line.player_id] ||= Array(line.eligible_slots) if Array(line.eligible_slots).any? }
+      end
     end
 
     # Builds the board.
