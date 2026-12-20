@@ -6,7 +6,7 @@ _Last updated: 2026-12-20 (C2-03)._
 
 ## Current status
 
-C2-00 (scaffold), C2-01 (`DraftTools::ScoringRules`, ADR 0002) and C2-02 (`DraftTools::RescoreHistory`, ADR 0003) and C2-03 (`DraftTools::ProjectionBlend`, ADR 0004) are library classes. **There is no app to run yet**, so setup ends at passing specs.
+C2-00 (scaffold), C2-01 (`DraftTools::ScoringRules`, ADR 0002) C2-02 (`DraftTools::RescoreHistory`, ADR 0003) and C2-03 (`DraftTools::ProjectionBlend`, ADR 0004) are library classes. **There is no app to run yet**, so setup ends at passing specs.
 Getting it running on a clean machine from this file is carried over to C2-05 (#6).
 
 ## Next issues
