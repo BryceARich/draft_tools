@@ -61,9 +61,11 @@ running back worth more than that, even though every team will start one.
    The board is sorted by value, best first.
 
 Each row also shows **games played** for every history season the blend weights. Skaters and
-football players get a **missed-games flag** when any of those seasons is under the threshold
-(placeholders, configurable: hockey 60 of 82, football 12 of 17, scaled down for a shorter season
-such as 2020-21's 56 games). A season with unknown games played is shown
+football players get a **missed-games flag** when a season is under the threshold **and** the
+player reached it in an earlier season shown, so depth players who never play a full season aren't
+flagged every year (a read-only run flagged 917 of 1,339 hockey players without this). Thresholds
+are placeholders, configurable: hockey 60 of 82, football 12 of 17, scaled down for a shorter season
+such as 2020-21's 56 games. A season with unknown games played is shown
 as unknown and not flagged. No number is adjusted.
 
 **Goalies get a role per season instead of the games flag,** read with their team's other goalies
@@ -81,7 +83,9 @@ goalie, matched or not, which list each team a goalie played for. Per season:
 4. Otherwise: *backup*.
 
 A goalie is also flagged when their role drops from the season before (starter to shared or
-backup), which catches a starter who got hurt while the backup took over. The 60% and 35%
+backup), which catches a starter who got hurt while the backup took over. A goalie whose role
+**rises** (backup to shared or starter, shared to starter) gets a separate, positive flag
+(`role_up_seasons`) for the page to show as good news (maintainer, 2026-12-20). The 60% and 35%
 cut-offs are placeholders.
 
 A goalie traded mid-season has one NHL row for the season with all their teams, and games are not
