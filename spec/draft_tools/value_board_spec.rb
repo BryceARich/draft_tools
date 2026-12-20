@@ -21,6 +21,11 @@ RSpec.describe DraftTools::ValueBoard do
       games_played: games)
   end
 
+  # A one-team hockey league with just these slots, so a spec needs only a few players.
+  def league(slots)
+    {game: "fhl", size: 1, roster_slots: slots}
+  end
+
   def by_id(result)
     result.rows.to_h { [it.player_id, it] }
   end
@@ -48,18 +53,20 @@ RSpec.describe DraftTools::ValueBoard do
     end
 
     it "caps the bench at the league's position limit, else at twice the starting slots" do
-      eligibility = {1 => %w[G], 2 => %w[G], 3 => %w[G], 4 => %w[G], 5 => %w[G], 11 => %w[C], 12 => %w[C], 13 => %w[C]}
-      points = {1 => 100, 2 => 99, 3 => 98, 4 => 97, 5 => 96, 11 => 10, 12 => 9, 13 => 8}
+      eligibility = {1 => %w[G], 2 => %w[G], 3 => %w[G], 4 => %w[G], 5 => %w[G], 11 => %w[C], 12 => %w[C], 13 => %w[C],
+                     41 => %w[C], 42 => %w[C], 43 => %w[C], 44 => %w[C]}
+      points = {1 => 100, 2 => 99, 3 => 98, 4 => 97, 5 => 96, 11 => 10, 12 => 9, 13 => 8, 41 => 1, 42 => 1, 43 => 1, 44 => 1}
       settings = hockey.merge(roster_slots: {"C" => 1, "G" => 1, "BE" => 3})
       players = points.map { player(_1, _2) }
 
-      # Six bench spots. With no limit, goalies stop at 2 x 1 slot x 2 teams = 4, so the third C gets one.
+      # Six bench spots. With no limits, each position stops at 2 x 1 slot x 2 teams = 4, so two spots
+      # stay empty.
       default = described_class.new(settings).build(players, eligibility: eligibility)
-      expect(default.taken).to eq("C" => 3, "G" => 4)
+      expect(default.taken).to eq("C" => 4, "G" => 4)
       expect(default.replacement["G"]).to eq(96.0)
 
       limited = described_class.new(settings.merge(position_limits: {"G" => 3})).build(players, eligibility: eligibility)
-      expect(limited.taken).to eq("C" => 3, "G" => 5)
+      expect(limited.taken).to eq("C" => 4, "G" => 5)
       expect(limited.replacement["G"]).to eq(0.0)
     end
 
@@ -126,7 +133,7 @@ RSpec.describe DraftTools::ValueBoard do
     end
 
     it "leaves out players with no eligibility or no position the league uses" do
-      settings = {game: "ffl", size: 1, roster_slots: {"QB" => 1, "FLEX" => 1, "BE" => 1}}
+      settings = {game: "ffl", size: 1, roster_slots: {"QB" => 1}}
       result = described_class.new(settings).build([player(1, 300), player(2, 100), player(3, 50)],
         eligibility: {1 => %w[QB OP BE], 2 => %w[K BE]})
       expect(result.rows.map(&:player_id)).to eq([1])
@@ -139,7 +146,7 @@ RSpec.describe DraftTools::ValueBoard do
       eligibility = {1 => %w[C], 2 => %w[C]}
       players = [player(1, 90), player(2, 80, season: 2021)]
       history = [history(1, 2024, 82), history(1, 2025, 59), history(2, 2020, 45)]
-      rows = by_id(described_class.new(hockey).build(players, eligibility: eligibility, history: history))
+      rows = by_id(described_class.new(league("C" => 1, "BE" => 1)).build(players, eligibility: eligibility, history: history))
 
       expect(rows[1].games_played).to eq(2024 => 82, 2025 => 59)
       expect(rows[1].missed_games).to be(true)
@@ -153,7 +160,7 @@ RSpec.describe DraftTools::ValueBoard do
     it "counts a season missed entirely as 0 games, but not the seasons before a rookie's first" do
       eligibility = {1 => %w[C], 2 => %w[C], 3 => %w[C]}
       history = [history(1, 2023, 80), history(1, 2025, 70), history(2, 2025, 75), history(3, 2024, 82)]
-      rows = by_id(described_class.new(hockey).build([player(1, 90), player(2, 80), player(3, 70)],
+      rows = by_id(described_class.new(league("C" => 1, "BE" => 2)).build([player(1, 90), player(2, 80), player(3, 70)],
         eligibility: eligibility, history: history))
       expect(rows[1].games_played).to eq(2023 => 80, 2024 => 0, 2025 => 70)
       expect(rows[1].flagged_seasons).to eq([2024])
@@ -163,7 +170,7 @@ RSpec.describe DraftTools::ValueBoard do
     end
 
     it "treats unknown games as unknown, not missed" do
-      rows = by_id(described_class.new(hockey).build([player(1, 10)], eligibility: {1 => %w[C]},
+      rows = by_id(described_class.new(league("C" => 1)).build([player(1, 10)], eligibility: {1 => %w[C]},
         history: [history(1, 2025, nil)]))
       expect(rows[1].games_played).to eq(2025 => nil)
       expect(rows[1].missed_games).to be(false)
@@ -177,7 +184,8 @@ RSpec.describe DraftTools::ValueBoard do
         history(2, 2024, 41), history(2, 2025, 40), # a tandem both years: not flagged
         history(3, 2024, 20), history(3, 2025, 55)  # backup to starter
       ]
-      rows = by_id(described_class.new(hockey).build(players, eligibility: eligibility, history: history))
+      rows = by_id(described_class.new(league("G" => 1, "BE" => 2)).build(players, eligibility: eligibility,
+        history: history))
       expect(rows[1].goalie_roles).to eq(2024 => :starter, 2025 => :shared)
       expect(rows[1].flagged_seasons).to eq([2025])
       expect(rows[2].goalie_roles).to eq(2024 => :shared, 2025 => :shared)
@@ -198,11 +206,11 @@ RSpec.describe DraftTools::ValueBoard do
   it "measures goalies against an 84-game season from 2026-27, and takes an override" do
     eligibility = {1 => %w[G]}
     history = [history(1, 2025, 50), history(1, 2026, 50)]
-    rows = by_id(described_class.new(hockey).build([player(1, 9, season: 2027)], eligibility: eligibility,
+    rows = by_id(described_class.new(league("G" => 1)).build([player(1, 9, season: 2027)], eligibility: eligibility,
       history: history))
     # 50 of 82 is a starter (61%); 50 of 84 is shared (59.5%).
     expect(rows[1].goalie_roles).to eq(2025 => :starter, 2026 => :shared)
-    override = described_class.new(hockey, season_games: {2026 => 82})
+    override = described_class.new(league("G" => 1), season_games: {2026 => 82})
     expect(by_id(override.build([player(1, 9, season: 2027)], eligibility: eligibility, history: history))[1]
       .goalie_roles).to eq(2025 => :starter, 2026 => :starter)
   end
@@ -216,6 +224,21 @@ RSpec.describe DraftTools::ValueBoard do
     settings = {game: "fhl", size: 1, roster_slots: {"G" => 1, "BE" => 1}, position_limits: {"G" => 0}}
     result = described_class.new(settings).build([player(1, 9), player(2, 8)], eligibility: {1 => %w[G], 2 => %w[G]})
     expect(result.taken).to eq("G" => 2)
+  end
+
+  it "refuses a player list smaller than the league's roster spots, as a truncated pool would be" do
+    players = (1..9).map { player(it, 100 - it) }
+    eligibility = players.to_h { [it.player_id, %w[C]] }
+    expect { described_class.new(hockey).build(players, eligibility: eligibility) }
+      .to raise_error(described_class::PoolTooSmall, /9 players for 10 roster spots/)
+  end
+
+  it "names positions with nobody left" do
+    eligibility = {1 => %w[C], 2 => %w[C], 3 => %w[C], 4 => %w[LW], 5 => %w[LW], 6 => %w[D], 7 => %w[D], 8 => %w[G],
+                   9 => %w[G], 10 => %w[G], 11 => %w[D]}
+    result = described_class.new(hockey).build(eligibility.keys.map { player(it, 50 - it) }, eligibility: eligibility)
+    # The two bench spots go to 3 (C) and 10 (G), the best left.
+    expect(result.exhausted).to eq(%w[C LW G])
   end
 
   it "rejects a league it can't value" do

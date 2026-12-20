@@ -119,5 +119,8 @@ a page can explain a value.
 - The flag thresholds and the goalie role cut-offs are placeholders to tune.
 - ESPN's eligibility for a past season may be its end-of-season eligibility rather than draft-day
   (`sports_ingest#139` records which). For the C2-12 backtest that could leak a little hindsight.
+- A truncated player pool would make every replacement level wrong without an error (ESPN returns
+  50 players to a request with no filter). The board refuses fewer players than roster spots
+  (`PoolTooSmall`) and names any position left with nobody (`Result#exhausted`).
 - Nothing is cached or written: the board is computed from settings and players in memory, so no
   league data reaches git.

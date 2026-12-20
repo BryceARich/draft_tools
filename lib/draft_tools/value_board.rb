@@ -86,7 +86,15 @@ module DraftTools
     #   @return [Hash{String => Integer}] position => players rostered league-wide, starters and bench
     # @!attribute [r] unplaced
     #   @return [Array<Integer>] player IDs left off: no eligibility given, or no position this league uses
-    Result = Struct.new(:rows, :replacement, :taken, :unplaced, keyword_init: true)
+    # @!attribute [r] exhausted
+    #   @return [Array<String>] positions with nobody left after the rosters fill, so their replacement
+    #     level is +0.0+ and their values are too high. With a full player pool this stays empty; if
+    #     it isn't, check the pool first
+    Result = Struct.new(:rows, :replacement, :taken, :unplaced, :exhausted, keyword_init: true)
+
+    # Raised when there are fewer players than roster spots, which means the player pool is
+    # incomplete (ESPN returns 50 players to a request with no filter).
+    class PoolTooSmall < ArgumentError; end
 
     # @return [Symbol] +:hockey+ or +:football+
     attr_reader :game
@@ -164,8 +172,14 @@ module DraftTools
     #   {ProjectionBlend#from_pool} fetches them), for games played; the seasons it covers are the ones
     #   shown
     # @return [Result]
+    # @raise [PoolTooSmall] if fewer players can be placed than the league has roster spots
     def build(blended, eligibility:, history: [])
       placed, unplaced = blended.partition { |b| eligible_positions(eligibility[b.player_id]).any? }
+      spots = teams * (starting_slots.values.sum + bench)
+      if placed.size < spots
+        raise PoolTooSmall, "#{placed.size} players for #{spots} roster spots; is the player pool complete?"
+      end
+
       players = placed.sort_by { -it.projected_points }
       roster = fill(players, eligibility)
       replacement = replacement_levels(players, eligibility, roster)
@@ -176,7 +190,8 @@ module DraftTools
       end
       Result.new(rows: rows.sort_by { -it.value }, replacement: replacement,
         taken: roster.values.tally.then { |t| positions.to_h { [it, t.fetch(it, 0)] } },
-        unplaced: unplaced.map(&:player_id))
+        unplaced: unplaced.map(&:player_id),
+        exhausted: positions.reject { |pos| players.any? { !roster.key?(it.player_id) && eligibility[it.player_id].include?(pos) } })
     end
 
     private
