@@ -70,11 +70,31 @@ module DraftTools
     #   @return [Hash{Integer => Symbol}, nil] start year => +:starter+, +:shared+ or +:backup+; +nil+
     #     for anyone but a hockey goalie
     # @!attribute [r] missed_games
-    #   @return [Boolean] true if a season was under the games threshold, or a goalie's role dropped
+    #   @return [Boolean] true if a regular's season was under the games threshold, or a goalie
+    #     missed time as his team's starter or dropped a role
     # @!attribute [r] flagged_seasons
     #   @return [Array<Integer>] the start years that set the flag
+    # @!attribute [r] role_up_seasons
+    #   @return [Array<Integer>, nil] start years a goalie's role rose from the season before (good
+    #     news, shown apart from the flag); +nil+ for anyone but a hockey goalie
+    # @!attribute [r] unconfirmed_role_seasons
+    #   @return [Array<Integer>, nil] start years a goalie's role came from his share alone, with no
+    #     NHL teammates to compare (no NHL match); +nil+ for anyone but a hockey goalie
     Row = Struct.new(:player_id, :full_name, :projected_points, :position, :replacement_points, :value,
-      :games_played, :goalie_roles, :missed_games, :flagged_seasons, keyword_init: true)
+      :games_played, :goalie_roles, :missed_games, :flagged_seasons, :role_up_seasons, :unconfirmed_role_seasons,
+      keyword_init: true)
+
+    # One NHL goalie's season, for reading goalie roles against teammates.
+    #
+    # @!attribute [r] player_id
+    #   @return [Integer, nil] ESPN's player ID, or +nil+ for a goalie ESPN's pool didn't match
+    # @!attribute [r] season
+    #   @return [Integer] start year
+    # @!attribute [r] teams
+    #   @return [Array<String>] every team the goalie played for that season (more than one if traded)
+    # @!attribute [r] games_played
+    #   @return [Integer]
+    GoalieSeason = Struct.new(:player_id, :season, :teams, :games_played, keyword_init: true)
 
     # A built board.
     #
@@ -167,6 +187,23 @@ module DraftTools
       end
     end
 
+    # Every NHL goalie's seasons, for {#build}'s +goalie_seasons+.
+    #
+    # @param rows [Array<SportsIngest::NHL::SeasonTotal>] +SeasonStats#goalies(seasons: ...)+, every goalie
+    # @param nhl_index [Hash{Array(Integer, Integer) => SportsIngest::NHL::SeasonTotal}] from
+    #   {RescoreHistory#nhl_index}, to put ESPN IDs on the goalies it matched
+    # @return [Array<GoalieSeason>]
+    # @example
+    #   rows = nhl.goalies(seasons: [2023, 2024, 2025])
+    #   seasons = DraftTools::ValueBoard.goalie_seasons(rows, history_tool.nhl_index(lines, nhl, player_map))
+    def self.goalie_seasons(rows, nhl_index)
+      espn = nhl_index.to_h { |(espn_id, season), row| [[row.player_id.to_s, season], espn_id] }
+      rows.map do |row|
+        GoalieSeason.new(player_id: espn[[row.player_id.to_s, row.season]], season: row.season, teams: row.teams,
+          games_played: row.stats.games_played.to_i)
+      end
+    end
+
     # Builds the board.
     #
     # @param blended [Array<ProjectionBlend::Blended>] the players to value
@@ -175,9 +212,11 @@ module DraftTools
     # @param history [Array<RescoreHistory::Season>] the rescored past seasons the blend used (as
     #   {ProjectionBlend#from_pool} fetches them), for games played; the seasons it covers are the ones
     #   shown
+    # @param goalie_seasons [Array<GoalieSeason>] every NHL goalie's seasons ({.goalie_seasons}), so a
+    #   goalie's role is read against his teammates; without them roles come from share alone
     # @return [Result]
     # @raise [PoolTooSmall] if fewer players can be placed than the league has roster spots
-    def build(blended, eligibility:, history: [])
+    def build(blended, eligibility:, history: [], goalie_seasons: [])
       placed, unplaced = blended.partition { |b| eligible_positions(eligibility[b.player_id]).any? }
       spots = teams * (starting_slots.values.sum + bench)
       if placed.size < spots
@@ -189,6 +228,7 @@ module DraftTools
       replacement = replacement_levels(players, eligibility, roster)
       seasons = history.group_by(&:player_id)
       years = history.map(&:season).uniq.sort
+      @goalie_index = goalie_seasons.group_by(&:season)
       rows = players.map do |b|
         row(b, eligibility[b.player_id], replacement, games_by_year(b, seasons.fetch(b.player_id, []), years))
       end
@@ -282,12 +322,55 @@ module DraftTools
     def row(blended, slots, replacement, by_year)
       pos = eligible_positions(slots).max_by { blended.projected_points - replacement.fetch(it) }
       goalie = game == :hockey && Array(slots).include?("G")
-      roles = goalie ? by_year.filter_map { |year, gp| [year, role(gp, year)] if gp }.to_h : nil
-      flagged = goalie ? dropped(roles) : short(by_year)
+      fields = goalie ? goalie_fields(blended.player_id, by_year) : {flagged_seasons: short(by_year)}
       Row.new(player_id: blended.player_id, full_name: blended.full_name,
         projected_points: blended.projected_points, position: pos, replacement_points: replacement.fetch(pos),
         value: blended.projected_points - replacement.fetch(pos), games_played: by_year,
-        goalie_roles: roles, missed_games: flagged.any?, flagged_seasons: flagged)
+        missed_games: fields[:flagged_seasons].any?, **fields)
+    end
+
+    # Roles, flags, rises and unconfirmed seasons for one goalie.
+    def goalie_fields(player_id, by_year)
+      roles = {}
+      hurt = []
+      unconfirmed = []
+      by_year.each do |year, games|
+        next unless games
+
+        role, injured, confirmed = goalie_role(player_id, year, games)
+        roles[year] = role
+        hurt << year if injured
+        unconfirmed << year unless confirmed
+      end
+      changes = role_changes(roles)
+      {goalie_roles: roles, flagged_seasons: (hurt | changes[:down]).sort, role_up_seasons: changes[:up],
+       unconfirmed_role_seasons: unconfirmed}
+    end
+
+    # [role, missed time as the team's starter?, read against teammates?]
+    def goalie_role(player_id, year, games)
+      share = games.to_f / season_games(year)
+      role = share_role(share)
+      own = own_season(player_id, year)
+      return [role, false, false] unless own
+
+      mates = @goalie_index.fetch(year, []).reject { it.equal?(own) }.select { (it.teams & own.teams).any? }
+      partner = mates.any? { it.games_played.to_f / season_games(year) >= @goalie_roles.fetch(:shared) }
+      leads = mates.all? { it.games_played <= games }
+      return [:starter, true, true] if role != :starter && !partner && leads
+
+      [role, false, true]
+    end
+
+    def own_season(player_id, year)
+      @goalie_index.fetch(year, []).find { it.player_id == player_id }
+    end
+
+    def share_role(share)
+      if share >= @goalie_roles.fetch(:starter) then :starter
+      elsif share >= @goalie_roles.fetch(:shared) then :shared
+      else :backup
+      end
     end
 
     # Games played in each history season before the one projected. A season with no line, after a
@@ -303,25 +386,31 @@ module DraftTools
       end.to_h
     end
 
-    def role(games, season)
-      share = games.to_f / season_games(season)
-      if share >= @goalie_roles.fetch(:starter) then :starter
-      elsif share >= @goalie_roles.fetch(:shared) then :shared
-      else :backup
+    # Seasons a role fell or rose from the season right before.
+    def role_changes(roles)
+      changes = {down: [], up: []}
+      roles.each_cons(2) do |(year_before, before), (year, now)|
+        next unless year == year_before + 1
+
+        diff = ROLE_RANKS.fetch(now) <=> ROLE_RANKS.fetch(before)
+        changes[:down] << year if diff.negative?
+        changes[:up] << year if diff.positive?
       end
+      changes
     end
 
-    def dropped(roles)
-      roles.each_cons(2).filter_map do |(year_before, before), (year, now)|
-        year if year == year_before + 1 && ROLE_RANKS.fetch(now) < ROLE_RANKS.fetch(before)
-      end
-    end
-
-    # Seasons under the threshold, scaled to the season's length.
+    # Seasons under the threshold (scaled to the season's length) for a player who reached it in an
+    # earlier season shown: a regular who missed time, not a depth player who never plays a full season.
     def short(by_year)
       full = SeasonGames::REFERENCE.fetch(game)
+      regular = false
       by_year.filter_map do |year, games|
-        year if games && games < (@missed_games * season_games(year).to_f / full)
+        next if games.nil?
+
+        under = games < (@missed_games * season_games(year).to_f / full)
+        flagged = year if under && regular
+        regular ||= !under
+        flagged
       end
     end
   end

@@ -194,11 +194,82 @@ RSpec.describe DraftTools::ValueBoard do
       expect(rows[3].missed_games).to be(false)
     end
 
+    it "doesn't flag a depth player who has never played a full season" do
+      history = [history(1, 2023, 40), history(1, 2024, 30), history(1, 2025, 50), history(2, 2023, 30),
+        history(2, 2024, 70), history(2, 2025, 20)]
+      rows = by_id(described_class.new(league("C" => 1, "BE" => 1)).build([player(1, 50), player(2, 40)],
+        eligibility: {1 => %w[C], 2 => %w[C]}, history: history))
+      expect(rows[1].missed_games).to be(false)
+      # Player 2 became a regular in 2024, so 2025 counts; 2023 came before.
+      expect(rows[2].flagged_seasons).to eq([2025])
+    end
+
+    describe "goalies read against their teammates" do
+      def goalie(id, year, teams, games)
+        described_class::GoalieSeason.new(player_id: id, season: year, teams: teams, games_played: games)
+      end
+
+      let(:board) { described_class.new(league("G" => 1, "BE" => 2)) }
+      let(:eligibility) { {1 => %w[G], 2 => %w[G], 3 => %w[G]} }
+
+      it "calls an injured starter whose games were spread among backups a starter who missed time" do
+        history = [history(1, 2024, 62), history(1, 2025, 40)]
+        seasons = [goalie(1, 2024, %w[AAA], 62), goalie(1, 2025, %w[AAA], 40), goalie(nil, 2025, %w[AAA], 22),
+          goalie(nil, 2025, %w[AAA], 20), goalie(nil, 2025, %w[BBB], 70)]
+        rows = by_id(board.build([player(1, 90), player(2, 80), player(3, 70)], eligibility: eligibility,
+          history: history, goalie_seasons: seasons))
+        expect(rows[1].goalie_roles).to eq(2024 => :starter, 2025 => :starter)
+        expect(rows[1].flagged_seasons).to eq([2025])
+        expect(rows[1].unconfirmed_role_seasons).to eq([])
+      end
+
+      it "keeps a real tandem shared and unflagged, and gives a backup who moved up a positive flag" do
+        history = [history(1, 2024, 40), history(1, 2025, 42), history(2, 2024, 20), history(2, 2025, 40)]
+        seasons = [goalie(1, 2024, %w[AAA], 40), goalie(1, 2025, %w[AAA], 42), goalie(2, 2024, %w[BBB], 20),
+          goalie(2, 2025, %w[BBB], 40), goalie(nil, 2024, %w[AAA], 42), goalie(nil, 2025, %w[AAA], 40),
+          goalie(nil, 2024, %w[BBB], 62), goalie(nil, 2025, %w[BBB], 42)]
+        rows = by_id(board.build([player(1, 90), player(2, 80), player(3, 70)], eligibility: eligibility,
+          history: history, goalie_seasons: seasons))
+        expect(rows[1].goalie_roles).to eq(2024 => :shared, 2025 => :shared)
+        expect(rows[1].missed_games).to be(false)
+        expect(rows[2].goalie_roles).to eq(2024 => :backup, 2025 => :shared)
+        expect(rows[2].role_up_seasons).to eq([2025])
+        expect(rows[2].missed_games).to be(false)
+      end
+
+      it "compares a traded goalie with every goalie on his teams" do
+        history = [history(1, 2025, 38)]
+        seasons = [goalie(1, 2025, %w[AAA BBB], 38), goalie(nil, 2025, %w[BBB], 44), goalie(nil, 2025, %w[CCC], 10)]
+        rows = by_id(board.build([player(1, 90), player(2, 80), player(3, 70)], eligibility: eligibility,
+          history: history, goalie_seasons: seasons))
+        expect(rows[1].goalie_roles).to eq(2025 => :shared)
+        expect(rows[1].missed_games).to be(false)
+      end
+
+      it "says when a role comes from share alone" do
+        rows = by_id(board.build([player(1, 90), player(2, 80), player(3, 70)], eligibility: eligibility,
+          history: [history(1, 2025, 40)], goalie_seasons: [goalie(nil, 2025, %w[AAA], 42)]))
+        expect(rows[1].goalie_roles).to eq(2025 => :shared)
+        expect(rows[1].unconfirmed_role_seasons).to eq([2025])
+        expect(rows[2].goalie_roles).to eq({})
+      end
+    end
+
+    it "builds goalie seasons from NHL rows and the ESPN join" do
+      stats = Struct.new(:games_played)
+      row = Struct.new(:player_id, :season, :teams, :stats)
+      matched = row.new(8_470_000, 2025, %w[AAA], stats.new(55))
+      other = row.new(8_480_000, 2025, %w[AAA BBB], stats.new(27))
+      seasons = described_class.goalie_seasons([matched, other], {[12, 2025] => matched})
+      expect(seasons.map(&:to_h)).to eq([{player_id: 12, season: 2025, teams: %w[AAA], games_played: 55},
+        {player_id: nil, season: 2025, teams: %w[AAA BBB], games_played: 27}])
+    end
+
     it "uses football's threshold and season length" do
       settings = {game: "ffl", size: 1, roster_slots: {"QB" => 1}}
       rows = by_id(described_class.new(settings).build([player(1, 300)], eligibility: {1 => %w[QB]},
-        history: [history(1, 2025, 11), history(1, 2020, 11)]))
-      # 11 of 17 is under 12, and 11 of 16 is under the scaled 12 * 16 / 17 = 11.3.
+        history: [history(1, 2019, 16), history(1, 2025, 11), history(1, 2020, 11)]))
+      # A regular in 2019; 11 of 17 is under 12, and 11 of 16 is under the scaled 12 * 16 / 17 = 11.3.
       expect(rows[1].flagged_seasons).to eq([2020, 2025])
     end
   end

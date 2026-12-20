@@ -1,6 +1,6 @@
 # 0005. Value over replacement: fill the league's slots, bench by best remaining within limits
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-20
 - **Issue:** #5
 
