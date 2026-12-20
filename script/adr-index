@@ -1,0 +1,33 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The ADR index in docs/adr/README.md is generated from the ADR files (ADR 0032). PRs don't edit it.
+#
+#   script/adr-index check   every ADR has a "# NNNN. Title" and a Status line (CI runs this);
+#                            a stale index is reported, not an error
+#   script/adr-index write   rewrite the index table (maintainer, on main)
+
+require_relative "lib/adr_index"
+
+Dir.chdir(File.expand_path("..", __dir__))
+index = RepoTools::AdrIndex.new("docs/adr")
+
+begin
+  case ARGV.first
+  when "check"
+    count = index.entries.size
+    waiting = index.unindexed.map(&:file)
+    note =
+      if waiting.any? then "; not in the index yet: #{waiting.join(", ")}"
+      elsif index.stale? then "; index rows are out of date"
+      else ""
+      end
+    puts "adr: #{count} ADR(s) OK#{note}"
+  when "write"
+    puts(index.write! ? "adr: index updated" : "adr: index already up to date")
+  else
+    abort "usage: script/adr-index check | write"
+  end
+rescue RepoTools::Error => e
+  abort "adr: #{e.message}"
+end
