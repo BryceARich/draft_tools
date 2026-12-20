@@ -1,4 +1,4 @@
-# 0005. Value over replacement: fill the league's slots, bench by starter share
+# 0005. Value over replacement: fill the league's slots, bench by starter share within limits
 
 - **Status:** Proposed
 - **Date:** 2026-12-20
@@ -15,6 +15,10 @@ position. The maintainer agreed these rules on 2026-12-20:
   were eligible for **that season**.
 - Games played is shown, and a player who missed significant time is **flagged, not adjusted**
   (placeholder: under 60 games). The maintainer judges whether they come back.
+- The bench respects the league's per-position limits, such as a cap on goalies in hockey or
+  quarterbacks in football (maintainer, 2026-12-20).
+- Goalies who split starts (a 1A/1B tandem) shouldn't both be flagged for missed time; goalies need
+  a role instead (maintainer, 2026-12-20).
 - It works for past seasons' settings (`sports_ingest#137`, merged) and any user's league. Nothing
   league-specific enters git.
 
@@ -22,7 +26,8 @@ The inputs are `LeagueSettings#fetch(id, season:)` (`:size` and `:roster_slots`,
 `{"C" => 2, "LW" => 2, "RW" => 2, "D" => 4, "G" => 2, "UTIL" => 1, "BE" => 4, "IR" => 1}`) and
 each player's eligible slots. The library doesn't expose eligibility yet: ESPN sends
 `eligibleSlots` per player and season, but `PlayerStats` keeps only `default_position_id`. That is
-requested in `sports_ingest#139`. A check of ESPN's public hockey pool showed eligibility does change
+requested in `sports_ingest#139`, with the per-position limits ESPN sends as
+`rosterSettings.positionLimits` (also not exposed yet). A check of ESPN's public hockey pool showed eligibility does change
 by season (166 players' C/LW/RW/D/G eligibility differs between 2024-25 and 2025-26), so the
 season's own pool is the source.
 
@@ -41,16 +46,25 @@ season's own pool is the source.
    open flex slot, else waits for the bench.
 3. **Fill the bench by starter share.** Split `teams × BE` across positions in proportion to each
    position's starting slots (flex slots counted toward the positions that filled them), rounded so
-   the shares add up. Each position's share goes to its best players not yet taken.
+   the shares add up. A position with a limit never gets more than `teams × limit` players in all
+   (starters plus bench); what it can't take is split among the other positions the same way. Each
+   position's share goes to its best players not yet taken.
 4. **Replacement and value.** A position's *replacement level* is the projected points of the best
    eligible player left after steps 2 and 3. A player's value is `projected_points − replacement`
    at each position they're eligible for; the board uses the **highest**, and shows that position.
    The board is sorted by value, best first.
 
-Each row also shows **games played** for every history season the blend weights, and a
-**missed-games flag** when any of those seasons is under the threshold. Thresholds are a
-per-game setting with placeholder defaults: hockey skaters 60, hockey goalies 40, football 12. A
-season with unknown games played is shown as unknown and not flagged. No number is adjusted.
+Each row also shows **games played** for every history season the blend weights. Skaters and
+football players get a **missed-games flag** when any of those seasons is under the threshold
+(placeholders, configurable: hockey 60, football 12). A season with unknown games played is shown
+as unknown and not flagged. No number is adjusted.
+
+**Goalies get a role per season instead of the games flag:** their share of their team's games
+played by goalies that season. *Starter* at 60% or more, *shared* (1A/1B) from 35% to 60%,
+*backup* under 35% (placeholders). A tandem shows as two shared goalies, not two flags. A goalie
+is flagged only when their role drops from the season before (starter to shared or backup), which
+is what a missed-time flag means for a goalie. Team comes from the history source (`:nhl` where
+matched); a goalie traded mid-season is measured against the teams they played for.
 
 The board also returns the replacement levels and how many players of each position were taken, so
 a page can explain a value.
@@ -65,17 +79,20 @@ a page can explain a value.
 - **Replacement as the average of the next few players** rather than the first one left. Smoother,
   but one more number to tune with nothing to tune it against yet.
 - **Value at the player's default position only.** Ignores the eligibility the maintainer asked for.
+- **One games threshold for goalies too** (60, or a lower 40). In 2025-26 only 1 of 97 goalies
+  played 60 games (ESPN's public pool); any single number flags both halves of a tandem.
 - **Prorate or discount injured seasons.** Ruled out by the maintainer: flag, don't adjust.
 
 ## Consequences
 
-- C2-04's code waits on `sports_ingest#139` for eligibility. Until then the board could fall back to
+- C2-04's code waits on `sports_ingest#139` for eligibility and position limits. Until then the board could fall back to
   the default position, but that would change values once eligibility lands, so it waits.
 - The starter fill is greedy, not an optimal assignment. With many multi-position players it can
   differ slightly from the best possible lineup; the replacement levels are an estimate anyway.
 - Valuing at the best eligible slot can rank a player above where the fill placed them. That's the
   rule asked for; the board shows the position it used.
-- The flag thresholds and the goalie and football numbers are placeholders to tune.
+- The flag thresholds and the goalie role cut-offs are placeholders to tune. Goalie roles need
+  team games by season, which may need more from the history source; if so it's a consumer request.
 - ESPN's eligibility for a past season may be its end-of-season eligibility rather than draft-day
   (`sports_ingest#139` records which). For the C2-12 backtest that could leak a little hindsight.
 - Nothing is cached or written: the board is computed from settings and players in memory, so no
