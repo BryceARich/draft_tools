@@ -1,0 +1,19 @@
+<nav class="switcher" aria-label="Leagues">
+  <% sections.each do |section| %>
+    <section class="game">
+      <h2><%= game_name(section[:game]) %> <span class="season"><%= section[:season] %></span></h2>
+      <% if section[:error] %>
+        <div class="error" role="alert"><%== render("_espn_error", locals: {kind: section[:error]}) %></div>
+      <% elsif section[:leagues].empty? %>
+        <p class="empty">No <%= game_name(section[:game]).downcase %> leagues on this account for <%= section[:season] %>.</p>
+      <% else %>
+        <ul>
+          <% section[:leagues].each do |league| %>
+            <% current = selected && selected[:game] == section[:game] && selected[:league_id] == league[:league_id] %>
+            <li><a href="<%= league_path(section[:game], league) %>"<%== current ? ' aria-current="page"' : "" %>><%= league[:name] %></a> <span class="size"><%= league[:size] %> teams</span></li>
+          <% end %>
+        </ul>
+      <% end %>
+    </section>
+  <% end %>
+</nav>

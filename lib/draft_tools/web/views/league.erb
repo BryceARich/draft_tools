@@ -1,0 +1,12 @@
+<% @title = league[:name] %>
+<div class="with-nav">
+  <%== render("_switcher", locals: {sections: sections, selected: {game: game, league_id: league[:league_id]}}) %>
+  <article class="league">
+    <p class="crumb"><%= game_name(game) %> · season <%= season %></p>
+    <h1><%= league[:name] %></h1>
+    <dl>
+      <dt>Teams</dt><dd><%= league[:size] %></dd>
+      <dt>ESPN league ID</dt><dd><%= league[:league_id] %></dd>
+    </dl>
+  </article>
+</div>

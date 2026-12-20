@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** plan, plus `ScoringRules` (C2-01), `RescoreHistory` (C2-02) and `ProjectionBlend` (C2-03) in `lib/`. When code lands and differs, update this file in the
+> **Status:** plan, plus `ScoringRules` (C2-01), `RescoreHistory` (C2-02), `ProjectionBlend` (C2-03) and the app shell (C2-10) in `lib/`. When code lands and differs, update this file in the
 > same PR.
 
 ```mermaid
@@ -29,4 +29,9 @@ flowchart LR
 
 - **The gem** is a git dependency on `sports_ingest` `main`, locked in `Gemfile.lock` ([ADR 0002](adr/0002-scoring-rules-json-and-gem-dependency.md)).
 
-Not decided yet: the UI technology (C2-05).
+- **The app** (`lib/draft_tools/web/`, started by `bin/server`) is a Roda app with ERB views on Puma,
+  bound to `127.0.0.1` ([ADR 0020](adr/0020-roda-app-shell.md)). `/` lists the leagues by game and
+  `/leagues/:game/:league_id` shows one; later pages are branches under it, with the league already
+  loaded. It takes a league source: `LeagueSource` (the gem's `ESPN::Read::Leagues`, the user's
+  cookies) or `DemoLeagueSource` (invented leagues in `web/demo/leagues.json`). ESPN errors are pages,
+  per game, never stack traces or cookie values.
