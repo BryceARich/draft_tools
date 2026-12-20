@@ -252,26 +252,38 @@ module DraftTools
       positions & Array(slots)
     end
 
-    # Starters league-wide, then the bench. Returns player ID => the position they count toward.
+    # Starters league-wide, then the bench in a second pass, so the bench caps count every starter.
+    # Returns player ID => the position they count toward.
     def fill(players, eligibility)
-      open = starting_slots.transform_values { it * teams }
-      remaining = positions.to_h { |pos| [pos, players.count { eligibility[it.player_id].include?(pos) }] }
       roster = {}
-      bench_left = bench * teams
+      open = starting_slots.transform_values { it * teams }
+      remaining = remaining_counts(players, eligibility)
       players.each do |player|
         slots = eligibility[player.player_id]
         home = eligible_positions(slots)
         home.each { remaining[it] -= 1 }
-        totals = roster.values.tally
-        position = starter_slot(home, slots, open, remaining, totals)
-        if position
-          roster[player.player_id] = position
-        elsif bench_left.positive? && (position = bench_position(home, remaining, totals))
-          roster[player.player_id] = position
-          bench_left -= 1
-        end
+        position = starter_slot(home, slots, open, remaining, roster.values.tally)
+        roster[player.player_id] = position if position
+      end
+
+      bench_left = bench * teams
+      left = players.reject { roster.key?(it.player_id) }
+      remaining = remaining_counts(left, eligibility)
+      left.each do |player|
+        break unless bench_left.positive?
+
+        home = eligible_positions(eligibility[player.player_id])
+        home.each { remaining[it] -= 1 }
+        next unless (position = bench_position(home, remaining, roster.values.tally))
+
+        roster[player.player_id] = position
+        bench_left -= 1
       end
       roster
+    end
+
+    def remaining_counts(players, eligibility)
+      positions.to_h { |pos| [pos, players.count { eligibility[it.player_id].include?(pos) }] }
     end
 
     # An open position slot (the scarcest), else an open flex slot that takes one of the player's
@@ -336,6 +348,8 @@ module DraftTools
       unconfirmed = []
       by_year.each do |year, games|
         next unless games
+        # A season missed entirely has no role: flag it, and don't read the return as a promotion.
+        next hurt << year if games.zero?
 
         role, injured, confirmed = goalie_role(player_id, year, games)
         roles[year] = role
@@ -356,7 +370,7 @@ module DraftTools
 
       mates = @goalie_index.fetch(year, []).reject { it.equal?(own) }.select { (it.teams & own.teams).any? }
       partner = mates.any? { it.games_played.to_f / season_games(year) >= @goalie_roles.fetch(:shared) }
-      leads = mates.all? { it.games_played <= games }
+      leads = mates.any? && mates.all? { it.games_played < games }
       return [:starter, true, true] if role != :starter && !partner && leads
 
       [role, false, true]

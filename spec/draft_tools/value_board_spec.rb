@@ -70,6 +70,18 @@ RSpec.describe DraftTools::ValueBoard do
       expect(limited.replacement["G"]).to eq(0.0)
     end
 
+    it "measures bench caps against every starter, flex included" do
+      settings = {game: "ffl", size: 1, roster_slots: {"TE" => 1, "WR" => 1, "FLEX" => 1, "BE" => 2}}
+      eligibility = {1 => %w[TE FLEX], 2 => %w[TE FLEX], 3 => %w[TE FLEX], 4 => %w[TE FLEX], 11 => %w[WR FLEX],
+                     12 => %w[WR FLEX], 13 => %w[WR FLEX]}
+      points = {1 => 100, 2 => 90, 3 => 80, 4 => 70, 11 => 60, 12 => 50, 13 => 40}
+      result = described_class.new(settings).build(points.map { player(_1, _2) }, eligibility: eligibility)
+      # TE 1 and 2 start (TE and FLEX), which already reaches TE's cap of 2 x 1 slot, so TEs 3 and 4
+      # stay off the bench; WR 12 takes a bench spot and WR's cap leaves the other one empty.
+      expect(result.taken).to eq("TE" => 2, "WR" => 2)
+      expect(result.replacement).to eq("TE" => 80.0, "WR" => 40.0)
+    end
+
     it "counts a flex starter only toward a position that flex slot takes" do
       settings = {game: "ffl", size: 1, roster_slots: {"WR" => 1, "TE" => 1, "QB" => 1, "WR/TE" => 1}}
       # Player 2 is (oddly) QB-eligible too, and QB is scarcer, but WR/TE can't hold a QB.
@@ -235,6 +247,27 @@ RSpec.describe DraftTools::ValueBoard do
         expect(rows[2].goalie_roles).to eq(2024 => :backup, 2025 => :shared)
         expect(rows[2].role_up_seasons).to eq([2025])
         expect(rows[2].missed_games).to be(false)
+      end
+
+      it "flags a season missed entirely, and doesn't call the return a promotion" do
+        history = [history(1, 2023, 60), history(1, 2025, 58)]
+        seasons = [goalie(1, 2023, %w[AAA], 60), goalie(1, 2025, %w[AAA], 58)]
+        rows = by_id(board.build([player(1, 90), player(2, 80), player(3, 70)], eligibility: eligibility,
+          history: history + [history(2, 2024, 50)], goalie_seasons: seasons))
+        expect(rows[1].games_played).to eq(2023 => 60, 2024 => 0, 2025 => 58)
+        expect(rows[1].goalie_roles).to eq(2023 => :starter, 2025 => :starter)
+        expect(rows[1].flagged_seasons).to eq([2024])
+        expect(rows[1].role_up_seasons).to eq([])
+      end
+
+      it "needs teammates, and a strict lead, to call a goalie an injured starter" do
+        history = [history(1, 2025, 27), history(2, 2025, 27), history(3, 2025, 8)]
+        seasons = [goalie(1, 2025, %w[AAA], 27), goalie(2, 2025, %w[AAA], 27), goalie(nil, 2025, %w[AAA], 20),
+          goalie(3, 2025, %w[BBB], 8)]
+        rows = by_id(board.build([player(1, 90), player(2, 80), player(3, 70)], eligibility: eligibility,
+          history: history, goalie_seasons: seasons))
+        expect(rows.values_at(1, 2, 3).map { it.goalie_roles[2025] }).to eq(%i[backup backup backup])
+        expect(rows.values_at(1, 2, 3).map(&:missed_games)).to eq([false, false, false])
       end
 
       it "compares a traded goalie with every goalie on his teams" do
