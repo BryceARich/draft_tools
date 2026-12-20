@@ -1,7 +1,8 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Lists issues ready to start: every blocker closed (in this repo or another) and not already taken.
+# Lists issues ready to start: labeled `ready` by the maintainer, every blocker closed (in this repo or
+# another) and not already taken.
 #
 #   script/claude/ready-issues            # ready issues only
 #   script/claude/ready-issues --all      # also the skipped ones, and why

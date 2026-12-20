@@ -15,6 +15,10 @@ module ReadyIssues
   # holds a GitHub token.
   TRUSTED_ASSOCIATIONS = %w[OWNER MEMBER COLLABORATOR].freeze
   DESIGN_LABEL = "needs-decision"
+  # Only issues the maintainer labeled `ready` start. The label alone isn't enough: the bot account
+  # can add labels too, so the issue's events must show the maintainer added it.
+  READY_LABEL = "ready"
+  MAINTAINER = "BryceARich"
   MODEL_DEFAULT = "claude-sonnet-5-5"
   MODEL_DESIGN = "claude-opus-5-5"
 
@@ -57,15 +61,21 @@ module ReadyIssues
   end
 
   # @param issue [Hash] an issue
+  # @param ready_by [String, nil] who last added the `ready` label, from {.ready_labeler}
   # @param blockers [Hash{String => String}] "owner/repo#N" => state
   # @param status [String, nil] its status on the board
   # @param pr_issues [Array<Integer>] issues an open PR closes
   # @param branches [Array<String>] existing branch names
   # @return [String, nil] why the issue isn't ready, or nil when it is
-  def skip_reason(issue, blockers:, status:, pr_issues:, branches:)
+  # @example
+  #   skip_reason(issue, ready_by: "BryceARich", blockers: {}, status: "Todo", pr_issues: [], branches: [])
+  #   # => nil
+  def skip_reason(issue, ready_by:, blockers:, status:, pr_issues:, branches:)
     open = blockers.reject { |_ref, state| state == "closed" }.keys
     prefix = "#{label(issue).downcase}-"
     if !TRUSTED_ASSOCIATIONS.include?(issue["association"]) then "opened by #{issue["author"]}, who has no role on the repo"
+    elsif !issue["labels"].include?(READY_LABEL) then "not labeled #{READY_LABEL}"
+    elsif ready_by != MAINTAINER then "#{READY_LABEL} added by #{ready_by || "unknown"}, not #{MAINTAINER}"
     elsif !open.empty? then "blocked by #{open.map { |r| r.sub("#{REPO}#", "#") }.join(", ")}"
     elsif status && status != "Todo" then "status is #{status}"
     elsif pr_issues.include?(issue["number"]) then "has an open PR"
@@ -81,8 +91,8 @@ module ReadyIssues
     prs = issues_with_open_prs
     branches = existing_branches
     issues.map do |issue|
-      {issue: issue, reason: skip_reason(issue, blockers: blockers(issue), status: board[issue["number"]],
-        pr_issues: prs, branches: branches)}
+      {issue: issue, reason: skip_reason(issue, ready_by: ready_labeler(issue), blockers: blockers(issue),
+        status: board[issue["number"]], pr_issues: prs, branches: branches)}
     end
   end
 
@@ -96,6 +106,18 @@ module ReadyIssues
       found[ref] = run("gh", "api", "repos/#{repo}/issues/#{n}", "--jq", ".state").strip
     end
     found
+  end
+
+  # Who added the `ready` label most recently, from the issue's events. Skips the call when the
+  # issue doesn't carry the label.
+  #
+  # @param issue [Hash] an issue from {.all_issues}
+  # @return [String, nil] a GitHub login, or nil when the label is absent or no event shows it
+  def ready_labeler(issue)
+    return nil unless issue["labels"].include?(READY_LABEL)
+
+    gh_lines("api", "repos/#{REPO}/issues/#{issue["number"]}/events", "--paginate", "--jq",
+      %(.[] | select(.event == "labeled" and .label.name == "#{READY_LABEL}") | .actor.login | tojson)).last
   end
 
   def all_issues

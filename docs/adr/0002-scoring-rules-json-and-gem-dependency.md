@@ -1,6 +1,6 @@
 # 0002. Key scoring rules by ESPN abbreviation, and depend on the gem from GitHub
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-19
 - **Issue:** #2
 

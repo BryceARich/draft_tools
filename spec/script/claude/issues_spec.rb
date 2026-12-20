@@ -4,12 +4,12 @@ require_relative "../../../script/claude/lib/issues"
 
 RSpec.describe ReadyIssues do
   def issue(**over)
-    {"number" => 2, "title" => "[C2-01] Scoring rules JSON", "body" => "", "labels" => [],
+    {"number" => 2, "title" => "[C2-01] Scoring rules JSON", "body" => "", "labels" => ["ready"],
      "author" => "someone", "association" => "OWNER"}.merge(over.transform_keys(&:to_s))
   end
 
   def reason(issue, **over)
-    described_class.skip_reason(issue, blockers: {}, status: "Todo", pr_issues: [], branches: [], **over)
+    described_class.skip_reason(issue, ready_by: "BryceARich", blockers: {}, status: "Todo", pr_issues: [], branches: [], **over)
   end
 
   it "names the label and branch from the title" do
@@ -37,6 +37,23 @@ RSpec.describe ReadyIssues do
 
   it "skips issues from people with no role on the repo" do
     expect(reason(issue(association: "NONE"))).to match(/no role/)
+  end
+
+  it "skips an issue without the ready label, even with every blocker closed" do
+    expect(reason(issue(labels: []), ready_by: nil)).to eq("not labeled ready")
+  end
+
+  it "skips an issue whose ready label someone other than the maintainer added" do
+    expect(reason(issue, ready_by: "BryceAIRich")).to eq("ready added by BryceAIRich, not BryceARich")
+    expect(reason(issue, ready_by: nil)).to eq("ready added by unknown, not BryceARich")
+  end
+
+  it "reads who added ready from the issue's events, and skips the call without the label" do
+    expect(described_class.ready_labeler(issue(labels: []))).to be_nil
+    allow(described_class).to receive(:run).and_return(%("BryceAIRich"\n"BryceARich"\n))
+    expect(described_class.ready_labeler(issue)).to eq("BryceARich")
+    expect(described_class).to have_received(:run).with("gh", "api", "repos/BryceARich/draft_tools/issues/2/events",
+      "--paginate", "--jq", a_string_including('.label.name == "ready"'))
   end
 
   it "skips issues already taken" do

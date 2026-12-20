@@ -1,6 +1,6 @@
 # 0004. Projection blend: weighted average, renormalised per player
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-20
 - **Issue:** #4
 
