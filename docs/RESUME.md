@@ -2,13 +2,14 @@
 
 Start here after time away. Setup and commands are in [`SETUP.md`](SETUP.md).
 
-_Last updated: 2026-12-20 (C2-15)._
+_Last updated: 2026-12-20 (C2-09)._
 
 ## Current status
 
 C2-00 (scaffold), C2-01 (`DraftTools::ScoringRules`, ADR 0002), C2-02 (`DraftTools::RescoreHistory`,
 ADR 0003), C2-08 (games played) and C2-03 (`DraftTools::ProjectionBlend`, ADR 0004) are library
-classes. **There is no app to run yet**, so setup ends at passing specs. C2-10 (#20) builds the first
+classes. C2-09 found ESPN's 2025-26 projections are preseason, so the backtest uses them (ADR 0019).
+**There is no app to run yet**, so setup ends at passing specs. C2-10 (#20) builds the first
 page, a league switcher with a demo mode, and runs it on a clean machine from `SETUP.md`.
 
 The C2 plan: prove the draft approach on a local page before the 2027 drafts, hockey first. A 2025-26
@@ -26,10 +27,10 @@ starts it.
 
 | Issue | Waits on |
 |---|---|
-| C2-09 Check 2025-26 preseason projections (#19), C2-10 App shell with league switcher (#20) | Nothing: decision first |
+| C2-10 App shell with league switcher (#20) | Nothing: decision first |
 | C2-04 Value over replacement (#5) | `sports_ingest#137` (past-season settings and rosters) |
 | C2-11 2025-26 draft review (#22) | #20, `sports_ingest#137` |
-| C2-14 Value board as of a past date (#23) | #5, #19 |
+| C2-14 Value board as of a past date (#23) | #5 |
 | C2-12 Backtest: best available at each pick (#24) | #22, #23 |
 | C2-13 Football review and backtest (#25), C2-06 Live draft board and dry run (#7) | #24 |
 | C2-07 Hockey categories (#8), and `proposed` #26, #27 | Later |
@@ -66,6 +67,8 @@ replaces its text with the real command.
 
 ## Known gotchas
 
+- **Past-season ADP is gone from ESPN.** The public pool shows 230.0 for every player once a season
+  is over, so save ADP in a dated snapshot before the season if you want it later (ADR 0019).
 - **ESPN cookies expire.** Auth errors mean it's time for step 1 again.
 - **Season names differ:** 2026-27 hockey is `2027` on ESPN, the 2026 football season is `2026`.
 - **Claude sessions** may get macOS's Ruby 2.6. Use `mise exec -- bundle exec rspec`.

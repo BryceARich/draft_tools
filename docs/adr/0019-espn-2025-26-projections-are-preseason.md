@@ -1,6 +1,6 @@
 # 0019. Use ESPN's 2025-26 projections as the backtest's preseason input
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-20
 - **Issue:** #19
 
