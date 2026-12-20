@@ -27,9 +27,11 @@ begin
     puts changelog.section(label: label || "Unreleased", date: today)
   when "compile"
     abort "usage: script/changelog compile LABEL   (e.g. C2)" unless label
+    adr_index = RepoTools::AdrIndex.new("docs/adr")
+    adr_index.write!(dry_run: true) # fail on a malformed ADR before any file changes
     deleted = changelog.compile!(label: label, date: today)
     puts "changelog: wrote [#{label}] from #{deleted.size} fragment(s)"
-    puts(RepoTools::AdrIndex.new("docs/adr").write! ? "adr: index updated" : "adr: index already up to date")
+    puts(adr_index.write! ? "adr: index updated" : "adr: index already up to date")
     puts "Now refresh docs/RESUME.md (status, next issues) in the same commit."
   else
     abort "usage: script/changelog check | preview [LABEL] | compile LABEL"

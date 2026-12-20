@@ -72,6 +72,17 @@ RSpec.describe RepoTools::AdrIndex do
     expect { index.entries }.to raise_error(RepoTools::Error, /0009-bad\.md: first line/)
   end
 
+  it "raises on a .md file not named like an ADR" do
+    File.write(File.join(@dir, "0040-Use_cache.md"), "# 0040. Use cache\n\n- **Status:** Proposed\n")
+    expect { index.entries }.to raise_error(RepoTools::Error, /0040-Use_cache\.md/)
+  end
+
+  it "leaves README.md alone on a dry run" do
+    readme(row8)
+    expect(index.write!(dry_run: true)).to be(true)
+    expect(index.stale?).to be(true)
+  end
+
   it "raises when an ADR has no Status line" do
     File.write(File.join(@dir, "0009-bad.md"), "# 0009. No status\n")
     expect { index.entries }.to raise_error(RepoTools::Error, /no "- \*\*Status:\*\*/)

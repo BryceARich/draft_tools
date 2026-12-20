@@ -29,12 +29,16 @@ module RepoTools
     end
 
     # @return [Array<Entry>] every ADR except the template, sorted by file name
-    # @raise [RepoTools::Error] if an ADR has no "# NNNN. Title" line matching its file name, or no Status line
+    # @raise [RepoTools::Error] if a .md file isn't named NNNN-slug.md, or an ADR has no "# NNNN. Title"
+    #   line matching its file name, or no Status line
     # @example
     #   RepoTools::AdrIndex.new("docs/adr").entries.first.row
     #   # => "| [0001](0001-scaffold-and-licensed-data-guard.md) | Mirror ... | Accepted |"
     def entries
-      files = Dir.children(@dir).grep(FILE_NAME).reject { |name| name == TEMPLATE }
+      files = Dir.children(@dir).grep(/\.md\z/i).reject { |name| [TEMPLATE, "README.md"].include?(name) }
+      misnamed = files.grep_v(FILE_NAME)
+      raise Error, "not named NNNN-slug.md (lowercase, dashes): #{misnamed.sort.join(", ")}" if misnamed.any?
+
       files.sort.map { |name| parse(name) }
     end
 
@@ -46,12 +50,14 @@ module RepoTools
 
     # Replaces the table in README.md with {#table}.
     #
-    # @return [Boolean] whether README.md changed
+    # @param dry_run [Boolean] check everything but don't write
+    # @return [Boolean] whether README.md changed (or would change)
     # @raise [RepoTools::Error] if README.md has no index table or an ADR doesn't parse
-    def write!
+    def write!(dry_run: false)
       head, current, tail = split_readme
       generated = table
       return false if current == generated
+      return true if dry_run
 
       File.write(@readme_path, "#{head}#{generated}#{tail}")
       true
