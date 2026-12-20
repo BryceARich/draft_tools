@@ -4,6 +4,11 @@ Each file records one decision that had real alternatives. Copy
 [`0000-template.md`](0000-template.md) to `NNNN-slug.md`, numbered after the issue. Start as
 **Proposed**; change to **Accepted** when the maintainer approves it. Never rewrite an accepted decision: supersede it.
 
+The table is generated from each ADR's title and Status lines by `script/adr-index write` (or
+`script/changelog compile`), so PRs don't edit it and it can lag behind the newest ADRs
+([ADR 0032](0032-changelog-fragments-and-generated-adr-index.md)). `script/adr-index check` lists any
+that are missing.
+
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-scaffold-and-licensed-data-guard.md) | Mirror the library's docs layout and copy its licensed-data guard | Accepted |

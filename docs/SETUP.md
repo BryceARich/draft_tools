@@ -23,6 +23,9 @@ on the pre-commit licensed-data guard. There is no app to start yet ([`RESUME.md
 | Check for licensed data | `script/licensed-data-guard --all` (the hook checks staged files) |
 | Issues with blockers closed, not waiting as `proposed` (`--all` for the rest) | `script/claude/ready-issues` |
 | Start sessions for them (Claude desktop app) | `/spawn_unblocked [max] [--dry-run]` |
+| Check changelog fragments (CI) / print what they'd compile to | `script/changelog check` / `script/changelog preview` |
+| Check ADR files (CI) | `script/adr-index check` |
+| Compile fragments into `CHANGELOG.md` and rewrite the ADR index (maintainer, on `main`) | `script/changelog compile C2`, then refresh `docs/RESUME.md` |
 
 ## Protecting `main` (maintainer, once)
 
@@ -47,7 +50,9 @@ the `context` names in the file and re-import.
 | `CLAUDE.md`, `CONTRIBUTING.md` | Rules and workflow |
 | `lib/` | `DraftTools` code (`scoring_rules.rb`, `rescore_history.rb`, `projection_blend.rb`) |
 | `docs/` | RESUME, SETUP, ARCHITECTURE, ADRs; one file per topic |
+| `changelog.d/` | One changelog fragment per PR (ADR 0032) |
 | `.github/` | Issue and PR templates, CODEOWNERS, CI, `rulesets/main.json` |
 | `script/licensed-data-guard`, `.githooks/` | Licensed-data guard and its hook |
+| `script/changelog`, `script/adr-index`, `script/lib/` | Changelog fragments and the generated ADR index |
 | `.claude/commands/`, `script/claude/` | `/spawn_unblocked` and the script it uses |
 | Exports, snapshots | **Outside the repo**; `/data/`, `/exports/`, `/snapshots/` are gitignored |

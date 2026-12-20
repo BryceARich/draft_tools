@@ -1,0 +1,39 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Changelog fragments (ADR 0032). PRs add changelog.d/<issue>.md instead of editing CHANGELOG.md.
+#
+#   script/changelog check            every fragment and "Unreleased" parse (CI runs this)
+#   script/changelog preview [LABEL]  print the section compiling would write
+#   script/changelog compile LABEL    fold fragments into CHANGELOG.md as "## [LABEL] - today",
+#                                     delete them and rewrite the ADR index (maintainer, on main)
+
+require "date"
+require_relative "lib/changelog"
+require_relative "lib/adr_index"
+
+Dir.chdir(File.expand_path("..", __dir__))
+changelog = RepoTools::Changelog.new(changelog_path: "CHANGELOG.md", fragments_dir: "changelog.d")
+command, label = ARGV
+today = Date.today.iso8601
+
+begin
+  case command
+  when "check"
+    count = changelog.fragment_paths.size
+    changelog.entries
+    puts "changelog: #{count} fragment(s) OK"
+  when "preview"
+    puts changelog.section(label: label || "Unreleased", date: today)
+  when "compile"
+    abort "usage: script/changelog compile LABEL   (e.g. C2)" unless label
+    deleted = changelog.compile!(label: label, date: today)
+    puts "changelog: wrote [#{label}] from #{deleted.size} fragment(s)"
+    puts(RepoTools::AdrIndex.new("docs/adr").write! ? "adr: index updated" : "adr: index already up to date")
+    puts "Now refresh docs/RESUME.md (status, next issues) in the same commit."
+  else
+    abort "usage: script/changelog check | preview [LABEL] | compile LABEL"
+  end
+rescue RepoTools::Error => e
+  abort "changelog: #{e.message}"
+end

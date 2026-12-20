@@ -16,6 +16,8 @@ bin/setup                          # Ruby, gems, pre-commit hook
 bundle exec rspec                  # tests
 script/licensed-data-guard --all   # check tracked files for licensed data
 script/claude/ready-issues --all   # issues ready to start, and why the others are not
+script/changelog check             # changelog.d fragments parse (CI)
+script/adr-index check             # every ADR has a title and Status line (CI)
 ```
 
 When these change, update this list and `docs/SETUP.md` together.
@@ -25,7 +27,11 @@ When these change, update this list and `docs/SETUP.md` together.
 - Keep docs small: the README is an index, and each topic has its own file under `docs/`.
 - Specs run offline. Every public method gets a YARD comment.
 - A decision with real alternatives gets an ADR, `docs/adr/NNNN-slug.md`, numbered after its issue.
-- Every change adds an entry under "Unreleased" in `CHANGELOG.md`.
+- **PRs don't edit shared files** ([ADR 0032](docs/adr/0032-changelog-fragments-and-generated-adr-index.md)),
+  so parallel PRs don't conflict. Every change adds a fragment, `changelog.d/<issue>.md`
+  ([how](changelog.d/README.md)), instead of editing `CHANGELOG.md`. Don't edit the ADR index table in
+  `docs/adr/README.md` (it's generated) or `docs/RESUME.md` (refreshed when the maintainer compiles the
+  changelog). If your work changes what RESUME says, say so in the PR description.
 - One branch per issue, named after its build order (`c2-01-scoring-rules`). Changes reach `main`
   only through PRs, never by direct push. The maintainer reviews and merges.
 - Claude contributes as **BryceAIRich**, see [below](#claudes-github-identity).
@@ -58,7 +64,7 @@ it's a heuristic: if a staged file looks like a real export, stop and say so.
 ## Working on an issue
 
 Read the issue and its "Blocked by" list, do only what it asks, check its Definition of Done, then
-open a PR that says `Closes #N`. Update `docs/RESUME.md` when status changes.
+open a PR that says `Closes #N`, with a `changelog.d/<N>.md` fragment.
 
 ## Workflow rules
 
