@@ -1,0 +1,164 @@
+# frozen_string_literal: true
+
+require_relative "../../lib/draft_tools"
+
+RSpec.describe DraftTools::ValueBoard do
+  let(:blended_class) { DraftTools::ProjectionBlend::Blended }
+  let(:season_class) { DraftTools::RescoreHistory::Season }
+
+  # An invented two-team hockey league.
+  let(:hockey) do
+    {game: "fhl", size: 2, roster_slots: {"C" => 1, "LW" => 1, "D" => 1, "G" => 1, "BE" => 1, "IR" => 1}}
+  end
+
+  def player(id, points, season: 2026, back: [1])
+    blended_class.new(player_id: id, full_name: "P#{id}", season: season, projected_points: points.to_f,
+      components: {projection: points.to_f}.merge(back.to_h { [it, points.to_f] }), weights: {}, sources: {})
+  end
+
+  def history(id, year, games)
+    season_class.new(player_id: id, full_name: "P#{id}", season: year, points: 0.0, by_stat: {}, source: :espn,
+      games_played: games)
+  end
+
+  def by_id(result)
+    result.rows.to_h { [it.player_id, it] }
+  end
+
+  describe "replacement level" do
+    it "fills starters across the league and the bench with the best remaining players" do
+      eligibility = {
+        1 => %w[C], 2 => %w[C], 3 => %w[C], 4 => %w[C],
+        11 => %w[LW], 12 => %w[LW], 13 => %w[LW],
+        21 => %w[D], 22 => %w[D], 23 => %w[D],
+        31 => %w[G], 32 => %w[G], 33 => %w[G]
+      }
+      points = {1 => 100, 2 => 90, 3 => 80, 4 => 70, 11 => 95, 12 => 85, 13 => 60, 21 => 50, 22 => 45, 23 => 40,
+                31 => 75, 32 => 65, 33 => 55}
+      result = described_class.new(hockey).build(points.map { player(_1, _2) }, eligibility: eligibility)
+
+      # Starters: C 1,2; LW 11,12; D 21,22; G 31,32. Bench (2 spots): the best left, 3 (80) and 4 (70).
+      expect(result.taken).to eq("C" => 4, "LW" => 2, "D" => 2, "G" => 2)
+      expect(result.replacement).to eq("C" => 0.0, "LW" => 60.0, "D" => 40.0, "G" => 55.0)
+      expect(by_id(result)[11].value).to eq(35.0)
+      expect(result.rows.first.player_id).to eq(1)
+    end
+
+    it "caps the bench at the league's position limit, else at twice the starting slots" do
+      eligibility = {1 => %w[G], 2 => %w[G], 3 => %w[G], 4 => %w[G], 5 => %w[G], 11 => %w[C], 12 => %w[C], 13 => %w[C]}
+      points = {1 => 100, 2 => 99, 3 => 98, 4 => 97, 5 => 96, 11 => 10, 12 => 9, 13 => 8}
+      settings = hockey.merge(roster_slots: {"C" => 1, "G" => 1, "BE" => 3})
+      players = points.map { player(_1, _2) }
+
+      # Six bench spots. With no limit, goalies stop at 2 x 1 slot x 2 teams = 4, so the third C gets one.
+      default = described_class.new(settings).build(players, eligibility: eligibility)
+      expect(default.taken).to eq("C" => 3, "G" => 4)
+      expect(default.replacement["G"]).to eq(96.0)
+
+      limited = described_class.new(settings.merge(position_limits: {"G" => 3})).build(players, eligibility: eligibility)
+      expect(limited.taken).to eq("C" => 3, "G" => 5)
+      expect(limited.replacement["G"]).to eq(0.0)
+    end
+
+    it "fills flex slots and counts the player toward their own position" do
+      settings = {game: "fhl", size: 1, roster_slots: {"C" => 1, "LW" => 1, "F" => 1}}
+      eligibility = {1 => %w[C F], 2 => %w[C F], 3 => %w[LW F], 4 => %w[C F]}
+      result = described_class.new(settings).build([player(1, 50), player(2, 40), player(3, 30), player(4, 20)],
+        eligibility: eligibility)
+      expect(result.taken).to eq("C" => 2, "LW" => 1)
+      expect(result.replacement).to eq("C" => 20.0, "LW" => 0.0)
+    end
+
+    it "puts a multi-position player in the scarcer slot" do
+      settings = {game: "fhl", size: 1, roster_slots: {"C" => 1, "LW" => 1}}
+      eligibility = {1 => %w[C LW], 2 => %w[C], 3 => %w[C], 4 => %w[LW]}
+      result = described_class.new(settings).build([player(1, 50), player(2, 40), player(3, 30), player(4, 20)],
+        eligibility: eligibility)
+      # LW has fewer eligible players left, so 1 takes LW and 2 still starts at C.
+      expect(result.replacement).to eq("C" => 30.0, "LW" => 20.0)
+    end
+  end
+
+  describe "value" do
+    it "values a multi-position player at their best position and says which" do
+      settings = {game: "fhl", size: 1, roster_slots: {"C" => 1, "LW" => 1, "BE" => 1}}
+      eligibility = {1 => %w[C], 2 => %w[LW], 3 => %w[C LW], 4 => %w[C], 5 => %w[LW]}
+      result = described_class.new(settings).build(
+        [player(1, 100), player(2, 90), player(3, 80), player(4, 70), player(5, 30)], eligibility: eligibility
+      )
+      # 3 takes the bench spot; C's replacement is 4 (70), LW's is 5 (30).
+      row = by_id(result)[3]
+      expect(row.position).to eq("LW")
+      expect(row.replacement_points).to eq(30.0)
+      expect(row.value).to eq(50.0)
+    end
+
+    it "leaves out players with no eligibility or no position the league uses" do
+      settings = {game: "ffl", size: 1, roster_slots: {"QB" => 1, "FLEX" => 1, "BE" => 1}}
+      result = described_class.new(settings).build([player(1, 300), player(2, 100), player(3, 50)],
+        eligibility: {1 => %w[QB OP BE], 2 => %w[K BE]})
+      expect(result.rows.map(&:player_id)).to eq([1])
+      expect(result.unplaced).to eq([2, 3])
+    end
+  end
+
+  describe "games played" do
+    it "flags a skater under the threshold in a weighted season, scaled for short seasons" do
+      eligibility = {1 => %w[C], 2 => %w[C], 3 => %w[C]}
+      players = [player(1, 90, back: [1, 2]), player(2, 80, back: [1, 2]), player(3, 70, back: [1])]
+      history = [history(1, 2025, 59), history(1, 2024, 82), history(2, 2020, 45), history(2, 2025, nil),
+        history(3, 2024, 10), history(3, 2025, 70)]
+      players[1] = player(2, 80, season: 2022, back: [2, 1])
+      history << history(2, 2021, 82)
+      rows = by_id(described_class.new(hockey).build(players, eligibility: eligibility, history: history))
+
+      expect(rows[1].games_played).to eq(2024 => 82, 2025 => 59)
+      expect(rows[1].missed_games).to be(true)
+      expect(rows[1].flagged_seasons).to eq([2025])
+      # 45 of a 56-game 2020-21 is over the scaled threshold (60 * 56 / 82 = 41).
+      expect(rows[2].flagged_seasons).to eq([])
+      # 2024 isn't weighted for player 3.
+      expect(rows[3].games_played).to eq(2025 => 70)
+      expect(rows[3].missed_games).to be(false)
+      expect(rows[1].goalie_roles).to be_nil
+    end
+
+    it "treats unknown games as unknown, not missed" do
+      rows = by_id(described_class.new(hockey).build([player(1, 10)], eligibility: {1 => %w[C]},
+        history: [history(1, 2025, nil)]))
+      expect(rows[1].games_played).to eq(2025 => nil)
+      expect(rows[1].missed_games).to be(false)
+    end
+
+    it "gives goalies a role per season and flags only a drop" do
+      eligibility = {1 => %w[G], 2 => %w[G], 3 => %w[G]}
+      players = [player(1, 90, back: [1, 2]), player(2, 80, back: [1, 2]), player(3, 70, back: [1, 2])]
+      history = [
+        history(1, 2024, 60), history(1, 2025, 41), # starter, then shared: dropped
+        history(2, 2024, 41), history(2, 2025, 40), # a tandem both years: not flagged
+        history(3, 2024, 20), history(3, 2025, 55)  # backup to starter
+      ]
+      rows = by_id(described_class.new(hockey).build(players, eligibility: eligibility, history: history))
+      expect(rows[1].goalie_roles).to eq(2024 => :starter, 2025 => :shared)
+      expect(rows[1].flagged_seasons).to eq([2025])
+      expect(rows[2].goalie_roles).to eq(2024 => :shared, 2025 => :shared)
+      expect(rows[2].missed_games).to be(false)
+      expect(rows[3].goalie_roles).to eq(2024 => :backup, 2025 => :starter)
+      expect(rows[3].missed_games).to be(false)
+    end
+
+    it "uses football's threshold and season length" do
+      settings = {game: "ffl", size: 1, roster_slots: {"QB" => 1}}
+      rows = by_id(described_class.new(settings).build([player(1, 300, back: [1, 6])], eligibility: {1 => %w[QB]},
+        history: [history(1, 2025, 11), history(1, 2020, 11)]))
+      # 11 of 17 is under 12, and 11 of 16 is under the scaled 12 * 16 / 17 = 11.3.
+      expect(rows[1].flagged_seasons).to eq([2020, 2025])
+    end
+  end
+
+  it "rejects a league it can't value" do
+    expect { described_class.new(hockey.merge(game: "fba")) }.to raise_error(ArgumentError, /unknown game/)
+    expect { described_class.new(hockey.merge(size: 0)) }.to raise_error(ArgumentError, /team/)
+    expect { described_class.new(hockey.merge(roster_slots: {"BE" => 3})) }.to raise_error(ArgumentError, /starting/)
+  end
+end

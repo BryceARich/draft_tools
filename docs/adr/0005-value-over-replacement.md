@@ -59,15 +59,16 @@ season's own pool is the source.
 
 Each row also shows **games played** for every history season the blend weights. Skaters and
 football players get a **missed-games flag** when any of those seasons is under the threshold
-(placeholders, configurable: hockey 60, football 12). A season with unknown games played is shown
+(placeholders, configurable: hockey 60 of 82, football 12 of 17, scaled down for a shorter season
+such as 2020-21's 56 games). A season with unknown games played is shown
 as unknown and not flagged. No number is adjusted.
 
-**Goalies get a role per season instead of the games flag:** their share of their team's games
-played by goalies that season. *Starter* at 60% or more, *shared* (1A/1B) from 35% to 60%,
+**Goalies get a role per season instead of the games flag:** their games played as a share of the
+games each team played that season (82, or fewer in a shortened season). *Starter* at 60% or more, *shared* (1A/1B) from 35% to 60%,
 *backup* under 35% (placeholders). A tandem shows as two shared goalies, not two flags. A goalie
 is flagged only when their role drops from the season before (starter to shared or backup), which
-is what a missed-time flag means for a goalie. Team comes from the history source (`:nhl` where
-matched); a goalie traded mid-season is measured against the teams they played for.
+is what a missed-time flag means for a goalie. Measuring against the season's length rather than one
+team's goalie games needs no team, so a goalie traded mid-season is handled the same way.
 
 The board also returns the replacement levels and how many players of each position were taken, so
 a page can explain a value.
@@ -111,8 +112,7 @@ a page can explain a value.
   against real leagues' rosters (C2-11 reads them).
 - Valuing at the best eligible slot can rank a player above where the fill placed them. That's the
   rule asked for; the board shows the position it used.
-- The flag thresholds and the goalie role cut-offs are placeholders to tune. Goalie roles need
-  team games by season, which may need more from the history source; if so it's a consumer request.
+- The flag thresholds and the goalie role cut-offs are placeholders to tune.
 - ESPN's eligibility for a past season may be its end-of-season eligibility rather than draft-day
   (`sports_ingest#139` records which). For the C2-12 backtest that could leak a little hindsight.
 - Nothing is cached or written: the board is computed from settings and players in memory, so no

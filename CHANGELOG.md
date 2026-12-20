@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `DraftTools::ValueBoard`: value over replacement for a points league from its team count, roster
+  slots and position limits, bench included, at each player's best eligible position. Shows games
+  played, flags missed time (scaled for short seasons), and gives goalies a starter, shared or
+  backup role. ADR 0005 (C2-04).
 - Docs and conventions scaffold: README index, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/` (RESUME with
   the yearly draft-prep runbook, SETUP, ARCHITECTURE, ADRs), issue and PR templates, and the
   licensed-data guard (script, pre-commit hook, CI) copied from `sports_ingest`. ADR 0001 (C2-00).
