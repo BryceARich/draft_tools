@@ -49,15 +49,21 @@ who rostered him during the season. Not points scored while on the drafting team
 points and 0 games and is flagged. A player ID the pool can't name shows as "ESPN player
 #&lt;id&gt;", with no points.
 
-### The under-60-games flag
+### The missed-time flag
 
-A pick is flagged when the player played **fewer than 60 games**, the plan's placeholder, as one
-threshold, reusing C2-04's `ValueBoard::MISSED_GAMES[:hockey]` (60, PR #33) if that merges first,
-so the two pages flag the same players. It's a flag only; points aren't adjusted.
+Skaters and goalies are flagged the way C2-04 flags them ([ADR 0005](0005-value-over-replacement.md),
+PR #33), so the review and the board mark the same players:
 
-**Open question for the maintainer:** goalies rarely reach 60 starts, so the flag would mark nearly
-every goalie, even healthy starters. I recommend the same 60 for skaters and **40 for goalies**
-(both placeholders to tune), and will build it that way unless told to use 60 for everyone.
+- **Skaters:** fewer than 60 games played in 2025-26 (`ValueBoard::MISSED_GAMES[:hockey]`).
+- **Goalies:** no games cutoff. Each gets a role from games played as a share of the season's games
+  (`ValueBoard::GOALIE_ROLES`: *starter* at 60% or more, *shared* 1A/1B from 35%, *backup* below), and
+  is flagged only when the 2025-26 role dropped from 2024-25. The page shows the role, so a 1A/1B
+  tandem reads as two shared goalies, not two flags. This needs goalies' 2024-25 games played too,
+  which `RescoreHistory` already reads with `seasons: [2025, 2026]`.
+
+The role and threshold logic is reused, not copied: if it's still private in `ValueBoard` when this
+is built, it moves to a small public helper both call. Thresholds stay C2-04's placeholders. It's a
+flag only; points aren't adjusted.
 
 ### Keepers
 
@@ -97,7 +103,7 @@ season" and shows everyone's picks. Demo mode marks one invented team as the use
 - **The season is fixed to 2025-26** (ESPN `fhl` 2026) as a constant in one place, not a URL
   parameter; C2-13 and 2026-27 can open that up.
 - **One table in draft order:** overall pick, round and pick in round, team (name, owners), player,
-  position, 2025-26 points, games played, and marks (Keeper, under the games threshold). Team and
+  position, 2025-26 points, games played, goalie role, and marks (Keeper, missed time). Team and
   player names come from ESPN at run time and are escaped (ADR 0020).
 - **Empty and error states:** a league with no 2025-26 season (`NotFound` from `Drafts#history`)
   shows "No history for this season"; a draft that ESPN says wasn't completed (`drafted` false)
@@ -131,8 +137,8 @@ season" and shows everyone's picks. Demo mode marks one invented team as the use
   remove kept players from the board before the first pick.
 - The page reads the player pool, NHL season stats and the player map for 2025-26 on first load.
   `sports_ingest`'s cache makes later loads quick; the first can take several seconds.
-- The goalie threshold is a placeholder like the skater one, and both may move once the real leagues
-  are seen.
+- The flag depends on C2-04 (PR #33) merging first, or on whichever of the two lands second
+  extracting the shared helper.
 - Real leagues are checked only in a local run with the maintainer's own cookies, shown to him
   privately. The PR's click-through uses demo mode, so no real league, team or manager appears in
   GitHub.
