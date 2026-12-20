@@ -10,16 +10,20 @@ git clone https://github.com/BryceARich/draft_tools.git
 cd draft_tools
 bin/setup
 bundle exec rspec
+bin/server --demo             # then open http://127.0.0.1:9292
 ```
 
 `bin/setup` installs Ruby from `.ruby-version` and the gems, lets mise read `.ruby-version`, and turns
-on the pre-commit licensed-data guard. There is no app to start yet ([`RESUME.md`](RESUME.md)).
+on the pre-commit licensed-data guard. `bin/server --demo` serves invented leagues and needs no
+cookies. For your own leagues, set the ESPN cookies in that shell first (step 1 of the runbook in
+[`RESUME.md`](RESUME.md)) and run `bin/server`. Ctrl-C stops it.
 
 ## Commands
 
 | What | Command |
 |---|---|
 | Tests | `bundle exec rspec` |
+| The app on `127.0.0.1:9292` (`--demo`: invented leagues, no cookies; `--port N`) | `bin/server` |
 | Check for licensed data | `script/licensed-data-guard --all` (the hook checks staged files) |
 | Issues with blockers closed, not waiting as `proposed` (`--all` for the rest) | `script/claude/ready-issues` |
 | Start sessions for them (Claude desktop app) | `/spawn_unblocked [max] [--dry-run]` |
@@ -48,7 +52,8 @@ the `context` names in the file and re-import.
 |---|---|
 | `README.md` | Index of the docs |
 | `CLAUDE.md`, `CONTRIBUTING.md` | Rules and workflow |
-| `lib/` | `DraftTools` code (`scoring_rules.rb`, `rescore_history.rb`, `projection_blend.rb`) |
+| `lib/` | `DraftTools` code (`scoring_rules.rb`, `rescore_history.rb`, `projection_blend.rb`); the app in `web/` (Roda app, views, CSS, demo leagues) |
+| `bin/` | `setup`, `server` |
 | `docs/` | RESUME, SETUP, ARCHITECTURE, ADRs; one file per topic |
 | `changelog.d/` | One changelog fragment per PR (ADR 0032) |
 | `.github/` | Issue and PR templates, CODEOWNERS, CI, `rulesets/main.json` |
