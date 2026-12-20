@@ -1,0 +1,54 @@
+<% @title = "#{league[:name]} draft review #{season_label(game, season)}" %>
+<article class="review">
+  <p class="crumb"><a href="<%= league_path(game, league) %>"><%= league[:name] %></a> · <%= game_name(game) %></p>
+  <h1>Draft review <span class="season"><%= season_label(game, season) %></span></h1>
+
+  <nav class="seasons" aria-label="Seasons">
+    <a href="<%= review_path(game, league, season: season - 1, mine: mine) %>" rel="prev">← Earlier</a>
+    <% ((current - 3)..current).each do |year| %>
+      <a href="<%= review_path(game, league, season: year, mine: mine) %>"<%== year == season ? ' aria-current="page"' : "" %>><%= season_label(game, year) %><%= " (current)" if year == current %></a>
+    <% end %>
+    <% if season < current %><a href="<%= review_path(game, league, season: season + 1, mine: mine) %>" rel="next">Later →</a><% end %>
+  </nav>
+
+  <% if review.nil? %>
+    <p class="empty" role="status">No history for this season: this league has no <%= season_label(game, season) %> draft.</p>
+  <% elsif !review.drafted? %>
+    <p class="empty" role="status">This league's <%= season_label(game, season) %> draft hasn't been completed.</p>
+  <% else %>
+    <p class="lead">
+      Scored under this league's <%= season_label(game, season) %> rules.
+      <% if review.in_progress? %><strong>Season in progress: points to date</strong>, so nobody is flagged yet.<% else %>Full regular season, whoever had the player.<% end %>
+    </p>
+    <% if review.my_team_id.nil? %>
+      <p class="note" role="status">Your team wasn't found in this league that season, so no picks are marked as yours.</p>
+    <% else %>
+      <p class="filter">
+        <% if mine %><a href="<%= review_path(game, league, season: season) %>">All picks</a> · <strong>My picks</strong><% else %><strong>All picks</strong> · <a href="<%= review_path(game, league, season: season, mine: true) %>">My picks</a><% end %>
+      </p>
+    <% end %>
+    <table class="picks">
+      <thead>
+        <tr><th scope="col">Pick</th><th scope="col">Rd.Pk</th><th scope="col">Team</th><th scope="col">Player</th><th scope="col">Pos</th><th scope="col" class="num">Points</th><th scope="col" class="num">GP</th><th scope="col">Notes</th></tr>
+      </thead>
+      <tbody>
+        <% review.rows(mine_only: mine).each do |row| %>
+          <tr<%== ' class="mine"' if row.mine %>>
+            <td><%= row.overall_pick %></td>
+            <td><%= row.round %>.<%= row.round_pick %></td>
+            <td><%= row.team_name %><% unless row.owners.empty? %> <span class="owners"><%= row.owners.join(", ") %></span><% end %><% if row.mine %> <span class="tag you">You</span><% end %></td>
+            <td><%= row.player_name %></td>
+            <td><%= row.position %></td>
+            <td class="num"><%= row.points.nil? ? "–" : format("%.1f", row.points) %></td>
+            <td class="num"><%= row.games_played.nil? ? "–" : row.games_played %></td>
+            <td>
+              <% if row.keeper %><span class="tag">Keeper</span><% end %>
+              <% if row.goalie_role %><span class="tag role"><%= row.goalie_role.to_s.capitalize %></span><% end %>
+              <% if row.missed_time %><span class="tag flag" title="<%= row.position == "G" ? "Goalie role dropped from the season before" : "Under #{DraftTools::DraftReview::MISSED_GAMES} games played" %>">Missed time</span><% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</article>

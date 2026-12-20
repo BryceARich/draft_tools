@@ -1,6 +1,6 @@
 # 0022. Show a league's draft review for any season, picks in draft order, scored under that season's rules
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-20
 - **Issue:** #22
 
@@ -108,6 +108,10 @@ season" and shows everyone's picks. Demo mode marks one invented team as the use
   "earlier" and "later" arrows, each one click. A season the league didn't play shows "No history
   for this season". The gem has no list of a league's past seasons, so the links don't hide seasons
   the league missed; a `proposed` consumer request can add that later if it gets in the way.
+- **The league is found even when the account's list doesn't have that season.** The app shell
+  looks a league up in the account's league list for the season asked for, and ESPN's list may
+  hold only the seasons the account is in now. A past season falls back to the current season's
+  list, so `?season=` on a league page still opens the league.
 - **Past and current seasons read differently.** A past season's draft comes from
   `Drafts#history`; the current season's from `Drafts#fetch` (history 404s on the current season,
   ADR 0137 in `sports_ingest`). Settings and rosters already pick the right endpoint.
@@ -156,8 +160,12 @@ season" and shows everyone's picks. Demo mode marks one invented team as the use
 - The page reads the player pool, NHL season stats and the player map for the season (and the one
   before, for goalie roles) on first load. `sports_ingest`'s cache makes later loads quick; the first
   load of each season can take several seconds.
-- The flag depends on C2-04 (PR #33) merging first, or on whichever of the two lands second
-  extracting the shared helper.
+- Goalie roles come from C2-04 (PR #33). Until it merges, live goalies show no role and no flag
+  (demo mode shows them from invented data). `DraftReview` already takes the roles as input, so
+  wiring them in is one call in `ReviewSource`, and `MISSED_GAMES` then moves to C2-04's constant.
+- Hockey points use ESPN's stat lines for now. ADR 0003's NHL override needs a league-wide player
+  matcher (`Identity::Matcher` over every NHL roster), which nothing in the app builds yet; it's a
+  follow-up shared with C2-04's live board.
 - Real leagues are checked only in a local run with the maintainer's own cookies, shown to him
   privately. The PR's click-through uses demo mode, so no real league, team or manager appears in
   GitHub.

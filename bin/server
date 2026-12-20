@@ -20,7 +20,8 @@ OptionParser.new do |opts|
 end.parse!
 
 source = options[:demo] ? DraftTools::Web::DemoLeagueSource.new : DraftTools::Web::LeagueSource.new
-app = DraftTools::Web::App.build(source: source).freeze.app
+reviews = options[:demo] ? DraftTools::Web::DemoReviewSource.new : DraftTools::Web::ReviewSource.new
+app = DraftTools::Web::App.build(source: source, reviews: reviews).freeze.app
 
 warn "Draft tools#{" (demo data)" if options[:demo]} on http://127.0.0.1:#{options[:port]}  (Ctrl-C to stop)"
 # environment "none" adds no Rack middleware: in particular no ShowExceptions page with a stack trace.
