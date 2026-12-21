@@ -68,19 +68,12 @@ module DraftTools
     # @param history [Array<RescoreHistory::Season>] past seasons, scored; seasons that aren't
     #   weighted, or aren't before +season+, are ignored
     # @param season [Integer] the season being projected (start year)
-    # @param as_of [AsOf, nil] build the board as of a date: history not finished by it and projections
-    #   for any season but the one being drafted are dropped
-    # @return [Array<Blended>] one per player with at least one weighted component, best first
-    # @raise [ArgumentError] if +as_of+ is for a different season than +season+
-    def blend(projected:, history:, season:, as_of: nil)
-      if as_of
-        raise ArgumentError, "as_of is for season #{as_of.season}, not #{season}" unless as_of.season == season
-
-        projected = as_of.projections(projected)
-        history = as_of.history(history)
-      end
+    # @return [Array<Blended>] one per player with at least one weighted component, best first.
+    #   Nothing dated after +season+ is used: projections for other seasons are dropped, and so is
+    #   history from +season+ or later, so a backtest board can't see the results it is tested against.
+    def blend(projected:, history:, season:)
       by_player = Hash.new { |hash, id| hash[id] = {name: nil, points: {}, sources: {}} }
-      projected.each { |s| add(by_player, s, :projection, :espn) }
+      projected.each { |s| add(by_player, s, :projection, :espn) if s.season == season }
       history.each do |s|
         back = season - s.season
         add(by_player, s, back, s.source) if back.positive? && weights.fetch(back, 0).positive?
@@ -97,13 +90,10 @@ module DraftTools
     # @param season [Integer, nil] start year to project; the pool's current season by default
     # @param nhl [SportsIngest::NHL::SeasonStats, nil] hockey: canonical season tables
     # @param player_map [SportsIngest::ESPN::PlayerMap, nil] hockey: required with +nhl+
-    # @param as_of [AsOf, nil] project the season it names, from what was known by its date; +season+ is
-    #   ignored
     # @return [Array<Blended>] see {#blend}
     # @raise [ArgumentError] as {RescoreHistory#from_pool} does
     # @raise [SportsIngest::ESPN::Read::NotFound] if ESPN keeps no data for a season
-    def from_pool(pool, season: nil, nhl: nil, player_map: nil, as_of: nil)
-      season = as_of.season if as_of
+    def from_pool(pool, season: nil, nhl: nil, player_map: nil)
       season ||= pool.current_season
       history_tool = RescoreHistory.new(rules)
       projected = weights.fetch(:projection, 0).positive? ? history_tool.rescore(pool.projected_stats(seasons: [season])) : []
@@ -112,7 +102,7 @@ module DraftTools
       else
         []
       end
-      blend(projected: projected, history: history, season: season, as_of: as_of)
+      blend(projected: projected, history: history, season: season)
     end
 
     private
