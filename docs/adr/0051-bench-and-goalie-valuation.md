@@ -1,0 +1,128 @@
+# 0051. Value bench players and goalies by role, and enforce roster limits in the backtest
+
+- **Status:** Proposed
+- **Date:** 2026-12-21
+- **Issue:** #51
+
+## Context
+
+The backtest ([ADR 0024](0024-backtest-simulation.md)) replays the maintainer's real hockey drafts
+against the board, one team at a time against the real room. Over 10 league-seasons (two leagues, five
+seasons each, 5 to 10 teams, 22 rounds), the board beats the maintainer's picks in rounds 1-10 and
+trails them in rounds 11-22:
+
+| Points per pick | Rounds 1-10 | Rounds 11-22 |
+|---|---|---|
+| Maintainer's real picks | 262 | 201 |
+| Our board, for slots still needed | 277 | 167 |
+
+In rounds 19 and later the board takes a goalie 53% of the time (the maintainer 8%), and drafts 4.8
+goalies a team (the maintainer 4.0). The league's limit is 4 goalies a roster. Only aggregates over
+the 10 league-seasons are shown here; no league or player data is in this ADR. Calibration
+([ADR 0045](0045-shrink-predictions-per-position.md)) and tiers (ADR 0026 in
+PR 47, not yet beating the board) are context; this ADR changes neither.
+
+The maintainer offered three explanations to test:
+
+1. With 32 NHL teams and 6-12 fantasy owners there are few clear starters, so he drafts his goalies
+   early: a clear starter against a tandem is a big jump, and a clear backup is worth far less.
+2. A roster holds at most 4 goalies, so the board must never exceed that.
+3. In his league's current settings a depth forward out-produces a depth defenseman, so he prefers
+   unscored bench forwards to rotating defensemen.
+
+## Findings
+
+All numbers are from the 10 league-seasons above. Goalie role is the share of a team's games a goalie
+played: starter at 60% or more, shared from 35%, backup below ([ADR 0005](0005-value-over-replacement.md)).
+
+**The roster limit is not enforced (explanation 2 is right, and it is a bug).** `Backtest` never
+receives the league's `position_limits`. `:ours` fills open starting slots, then falls back to the
+best value overall, which ignores the 4-goalie limit; `pick_views` does the same. The board itself
+([`ValueBoard`](../../lib/draft_tools/value_board.rb)) does take the limit. With the limit enforced on
+the replay's own roster (counting keepers, by a player's first eligible position):
+
+| | Goalies a team | Goalie share, round 19+ | Rounds 11-22, points per pick |
+|---|---|---|---|
+| Today | 4.8 | 53% | 167 |
+| Limit enforced | 3.6 | 23% | 168 |
+
+So the cap explains the excess goalies, but only about a twentieth of the late-round gap: the real
+deficit is not goalie overdrafting.
+
+**Goalie role matters a lot (explanation 1 is supported).** Goalies by last season's share:
+
+| Role | A season, all leagues | Mean points | Left undrafted |
+|---|---|---|---|
+| Starter | about 19 | 291 | 34% |
+| Shared | about 27 | 174 | 70% |
+| Backup | about 31 | 78 | 91% |
+
+A starter is worth about 1.7 shared goalies and 3.7 backups. A league of 5 to 10 teams needs 10 to 20
+starting goalies against about 19 clear starters, so starters are not as scarce as the maintainer
+assumes in the smallest leagues; in the 10-team ones they run out. His goalies, ranked by points, score
+346, 310, 245 and 190; the room's score 315, 239, 157 and 141. His third and fourth goalies are
+mostly starters or leading tandem goalies drafted around pick 65 to 90, where the board's late goalies
+average 185 against his 271. Requiring a clear starter last season for any goalie the board takes
+(with the limit enforced) improves rounds 11-22 by +0.8 to +4.3 points a pick and cuts goalies a team
+to about 3.3, but leaves most of the gap.
+
+**Depth forwards beat depth defensemen (explanation 3 is supported, and it is not enough).** Players
+past a team's starters (10 forwards counting the utility slot, 5 defensemen, 2 goalies), by points: a
+bench forward averaged 137 to 148, a bench defenseman 99, a bench goalie 153 to 218. Bench
+defensemen are rare (0.74 a team in the room, none for the maintainer). The board's late picks
+include 41 defensemen against his 30, and its late forwards score 171 against his 205. Capping the
+board's defensemen at the starting count helps his team by +2.4 points a pick but costs the room's
+teams -0.7, so it is not enough alone.
+
+**What is unexplained.** About 30 of the 33 points a pick remain after the cap, role and depth tests.
+The rest may be knowledge the board lacks (news, prospects, call-ups), which the backtest cannot test,
+or the yardstick: points per late pick counts every pick, but only the points of a team's best lineup
+count, so a bench player's season mostly doesn't.
+
+## Decision
+
+Proposed, for the maintainer to approve before any code:
+
+1. **Enforce position limits in the backtest and pick suggestions.** `Backtest` takes
+   `position_limits:` (from the league's settings, as `ValueBoard` does) and every non-real strategy,
+   the fallbacks and `pick_views`' `best_by_slot` skip a player whose position is at its limit on that
+   team's roster, keepers included. Custom strategies see the limit in their `Context`. This is a bug
+   fix and is small; it can be built first and on its own. It changes the late-round goalie numbers
+   above, so the backtest's reported totals move.
+2. **Value a goalie by role, not by his points alone.** Expected points get weighted by last season's
+   role: a clear starter at full value, a shared goalie at the shared role's share of games, a backup
+   at the backup's, from the role's games share ([ADR 0045](0045-shrink-predictions-per-position.md)
+   already calibrates goalies by role). Past the goalie starting slots a goalie is bench insurance: he
+   is taken only if he was a clear starter last season, never beyond the roster limit, and the board
+   stops at 3 unless a clear starter is still there late.
+3. **Value the bench by position, from the league's rules.** A bench slot's value is the expected
+   points of the best depth player at that position above replacement, computed from the scoring
+   rules and the season's data, not a fixed rule that forwards win. Under this league's current
+   settings that favors forwards; if the rules change, the valuation follows. Bench caps by position
+   come from the limits (item 1) and, for defensemen, from the number of bench slots rather than a
+   cap multiple.
+4. **Judge the change by lineup points, not points per pick.** The backtest also reports each team's
+   best lineup from its picks under the league's slots, so a bench player counts only as much as he
+   fills in.
+5. **Acceptance.** On the same 10 league-seasons, with the weights fitted on some seasons and checked
+   on the others as ADR 0045 does: no loss in rounds 1-10, and a narrower rounds 11-22 gap, and a higher
+   lineup total than today's board. If the held-out check fails, items 2 and 3 are not kept; item 1
+   stands regardless.
+
+## Alternatives considered
+
+- **Do nothing but the limit fix.** The limit fix removes the goalie excess and moves the late gap
+  by 1.6 points a pick, so it is not the cause of the gap.
+- **A hard rule: at most 3 goalies, or no bench defensemen.** Simple, but the numbers above show it
+  helping one team and hurting the others, and it breaks if the maintainer's settings change.
+- **Copy the maintainer's pick order for rounds 11-22.** Fits the past and teaches nothing for a
+  different room or league.
+- **Count on a backup goalie for injury upside.** The data above values backups at 78 points; the
+  maintainer also said not to rely on it.
+
+## Consequences
+
+- The reported backtest numbers (and the 4.8 goalies in PR 48's findings) change once item 1 lands;
+  PR 47 and PR 48 stay as they are until then.
+- Items 2 and 3 are board changes and need a held-out check before they ship; this ADR changes no code.
+- Tickets for items 1 and 4 come once the maintainer approves.
