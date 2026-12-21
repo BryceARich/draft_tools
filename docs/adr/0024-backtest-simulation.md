@@ -18,23 +18,45 @@ written:
 
 ## Decision (proposed)
 
-We will **replay one team at a time**. For each team T, everyone else's picks stand as they were
-made, and T's own picks are replaced in turn, so later choices see T's earlier replacements:
+A backtest is a **simulated draft**: every team has a strategy, picks go in the real draft's order,
+each pick takes the best player left under that team's strategy, and a player is gone once anyone
+takes him. Keepers stand. Each pick is scored by the player's regular-season points that season
+([ADR 0022](0022-draft-review-by-season.md)); a team's total is the sum of its picks.
 
-- **Our board:** at each of T's turns, take the best available by the C2-14 board (value over
-  replacement, blended from seasons before the draft season), for a slot T still needs: starting
-  slots minus T's earlier replacement picks, eligibility from ESPN's slots. If no needed slot has anyone
-  available, take the best overall.
-- **League order:** at each of T's turns, take the available player who went earliest in the real
-  draft. This is the bar a "draft by the room's consensus" manager would hit, and it differs
-  from the manager's own picks as soon as T's replacements change who is left.
-- **Actual:** T's real picks.
+**Strategies**
 
-A player an earlier replacement of T already took is unavailable; a player taken in the real draft
-before T's turn is unavailable. Keepers stand, and are neither replaced nor scored. Each pick is
-scored by the player's regular-season points that season (ADR 0022), and the league summary adds
-up each strategy's points over all teams. The page also shows, per real pick, the best
-available overall and the best for each open slot, scored the same way.
+- **Ours:** best available by the C2-14 board for a slot the team still needs (starting slots minus
+  its earlier picks, eligibility from ESPN's slots); if no needed slot has anyone left, the best
+  overall.
+- **Highest drafted:** the player who went earliest in the real draft among those left.
+- **ESPN's recommendation:** the player ESPN ranks highest among those left.
+- **Real:** the picks actually made (the baseline, not a strategy).
+
+**Runs**
+
+1. **One team at a time.** Team T uses a strategy; all other teams take their real picks. If T's
+   replacements take a player another team really picked later, that team falls back to highest
+   drafted.
+2. **Opponents simulated.** Team T uses a strategy and every other team uses an opponent mode set
+   by the maintainer: ours, highest drafted, or ESPN's recommendation. This tests our strategy
+   against rooms that draft differently.
+3. **Everyone uses ours.** All teams, for the league's team count, draft with our strategy as if
+   they all drafted well. It shows what our board is worth when nobody outdrafts it, and how much
+   draft position matters.
+
+The summary compares totals per team and strategy across runs. The page also shows, per real pick,
+the best available overall and the best for each open slot, scored the same way.
+
+### ESPN's recommendation: what 2025 data has
+
+- ESPN's public 2025-26 ADP is flat (230.0 for every player, [ADR 0019](0019-espn-2025-26-projections-are-preseason.md)),
+  so ESPN's pre-draft ranking can't be read from it. A quick check of the public player list found
+  no rank field either (not exhaustive).
+- ESPN's live "recommended" list during a draft isn't stored anywhere we can read afterwards.
+- **Stand-in:** the preseason projection row ESPN keeps (ADR 0019), ranked by projected points
+  under the league's scoring. It is ESPN's own math, so it shows where its numbers differ from
+  ours, but it is a reconstruction, not the real recommendation, and the page says so. Real ESPN
+  ranks are used for seasons where a dated snapshot saved them (`sports_ingest` M7-01).
 
 ## Alternatives considered
 
