@@ -318,3 +318,43 @@ RSpec.describe DraftTools::Web::App do
     expect(last_response.content_type).to start_with("text/css")
   end
 end
+
+RSpec.describe DraftTools::Web::App, "backtest page" do
+  include Rack::Test::Methods
+
+  let(:source) { DraftTools::Web::DemoLeagueSource.new }
+  let(:reviews) { DraftTools::Web::DemoReviewSource.new }
+  let(:app) { described_class.build(source: source, reviews: reviews, today: -> { Date.new(2026, 12, 20) }).freeze.app }
+  let(:league_id) { source.leagues(:hockey, season: 2026).first.fetch(:league_id) }
+
+  # The app answers only to local Host names.
+  def build_rack_test_session(_name)
+    Rack::Test::Session.new(app, "127.0.0.1")
+  end
+
+  it "shows the league summary and every real pick in demo mode" do
+    get "/leagues/hockey/#{league_id}/backtest"
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include("Backtest", "Actual picks", "Our board, for slots still needed",
+      "Best for each open slot", "Talo Venrick")
+  end
+
+  it "is linked from the league page" do
+    get "/leagues/hockey/#{league_id}"
+    expect(last_response.body).to include("/backtest")
+  end
+
+  it "says so for a season before the league's history" do
+    get "/leagues/hockey/#{league_id}/backtest?season=2020"
+    expect(last_response.body).to include("No history for this season")
+  end
+
+  context "on your own leagues" do
+    let(:reviews) { Class.new { def demo? = false }.new }
+
+    it "explains that it isn't wired yet" do
+      get "/leagues/hockey/#{league_id}/backtest"
+      expect(last_response.body).to include("isn&#39;t built yet").or include("isn't built yet")
+    end
+  end
+end

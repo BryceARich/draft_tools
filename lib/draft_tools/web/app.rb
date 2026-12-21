@@ -86,6 +86,12 @@ module DraftTools
 
             review_page(game, league)
           end
+
+          r.get "backtest" do
+            r.halt(not_found_page("The backtest is for hockey leagues for now.")) unless game == :hockey
+
+            backtest_page(game, league)
+          end
         end
       end
 
@@ -131,6 +137,13 @@ module DraftTools
         query.empty? ? path : "#{path}?#{URI.encode_www_form(query)}"
       end
 
+      # @param game [Symbol]
+      # @param league [Hash]
+      # @return [String] the backtest page's path
+      def backtest_path(game, league)
+        "/leagues/#{game}/#{league[:league_id]}/backtest"
+      end
+
       private
 
       def reviews
@@ -162,6 +175,21 @@ module DraftTools
         end
         view "draft_review", locals: {game: game, league: league, season: season, current: current,
                                       review: review, mine: mine}
+      end
+
+      # The backtest for the +?season+ asked for, or the last completed season (ADR 0024). Only demo
+      # mode has one for now: reading a real league's board needs the ESPN wiring still to come.
+      def backtest_page(game, league)
+        current = Season.current(game, opts[:today].call)
+        season = [season_param || (current - 1), current].min
+        reviews.respond_to?(:backtest) || request.halt(not_found_page("The backtest on your own leagues isn't built " \
+          "yet; it works in demo mode (bin/server --demo)."))
+        report = read(game, season) do
+          reviews.backtest(game, league[:league_id], season: season)
+        rescue SportsIngest::NotFound
+          nil
+        end
+        view "backtest", locals: {game: game, league: league, season: season, report: report}
       end
 
       def local_host?
