@@ -40,3 +40,8 @@ a full season, a partial one or none.
 - Rescaling a very short season (a few games) is noisy; the form should show the resulting points
   before saving. A minimum-games guard is left for the maintainer to choose.
 - Overrides are per season, so they don't carry into next year by accident.
+- **Older injuries and the projection.** A choice is keyed by season, so it works for any season the
+  blend weights, such as an injury two seasons back (set that season, and last season too if the
+  return was slow). ESPN's preseason projection already carries a projected games number, so it is
+  never rescaled; the setting only keeps a weak history from dragging down a player returning from a
+  long injury.
