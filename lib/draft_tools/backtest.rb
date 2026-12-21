@@ -10,7 +10,9 @@ module DraftTools
   # demo mode run on plain data and nothing league-specific is stored.
   #
   # Strategies:
-  # - +:real+ the pick actually made (if the player is already gone, +:highest_drafted+)
+  # - +:real+ the pick actually made; if the player is already gone, the team takes what the +displaced+
+  #   rule says (our board's best for a slot it needs, by default). That makes the room around a
+  #   replayed team lean toward our board, so compare strategies in the same room as well ({#league_summary}).
   # - +:ours+ the board's best value among players for a slot the team still needs, else the best overall
   # - +:best_overall+ the highest blended points, ignoring slots (a room that drafts by projections)
   # - +:highest_drafted+ whoever went earliest in the real draft among those left
