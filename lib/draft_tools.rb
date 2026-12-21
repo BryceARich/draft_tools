@@ -6,6 +6,7 @@ require "sports_ingest/nhl"
 # Fantasy draft tools built on +sports_ingest+.
 module DraftTools
   require_relative "draft_tools/scoring_rules"
+  require_relative "draft_tools/as_of"
   require_relative "draft_tools/rescore_history"
   require_relative "draft_tools/projection_blend"
   require_relative "draft_tools/season_games"

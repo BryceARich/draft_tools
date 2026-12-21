@@ -110,7 +110,10 @@ module DraftTools
     #   @return [Array<String>] positions with nobody left after the rosters fill, so their replacement
     #     level is +0.0+ and their values are too high. With a full player pool this stays empty; if
     #     it isn't, check the pool first
-    Result = Struct.new(:rows, :replacement, :taken, :unplaced, :exhausted, keyword_init: true)
+    # @!attribute [r] inputs
+    #   @return [AsOf::Inputs, nil] the date, seasons and projection source the board used; +nil+ unless
+    #     built +as_of+ a date
+    Result = Struct.new(:rows, :replacement, :taken, :unplaced, :exhausted, :inputs, keyword_init: true)
 
     # Raised when there are fewer players than roster spots, which means the player pool is
     # incomplete (ESPN returns 50 players to a request with no filter).
@@ -214,9 +217,16 @@ module DraftTools
     #   shown
     # @param goalie_seasons [Array<GoalieSeason>] every NHL goalie's seasons ({.goalie_seasons}), so a
     #   goalie's role is read against his teammates; without them roles come from share alone
+    # @param as_of [AsOf, nil] the date the board is for: history it hadn't finished is left out of
+    #   games played and goalie roles, and {Result#inputs} says what the board used. Build +blended+
+    #   with the same +as_of+
     # @return [Result]
     # @raise [PoolTooSmall] if fewer players can be placed than the league has roster spots
-    def build(blended, eligibility:, history: [], goalie_seasons: [])
+    def build(blended, eligibility:, history: [], goalie_seasons: [], as_of: nil)
+      if as_of
+        history = as_of.history(history)
+        goalie_seasons = goalie_seasons.select { as_of.finished?(it.season) }
+      end
       placed, unplaced = blended.partition { |b| eligible_positions(eligibility[b.player_id]).any? }
       spots = teams * (starting_slots.values.sum + bench)
       if placed.size < spots
@@ -235,7 +245,8 @@ module DraftTools
       Result.new(rows: rows.sort_by { -it.value }, replacement: replacement,
         taken: roster.values.tally.then { |t| positions.to_h { [it, t.fetch(it, 0)] } },
         unplaced: unplaced.map(&:player_id),
-        exhausted: positions.reject { |pos| players.any? { !roster.key?(it.player_id) && eligibility[it.player_id].include?(pos) } })
+        exhausted: positions.reject { |pos| players.any? { !roster.key?(it.player_id) && eligibility[it.player_id].include?(pos) } },
+        inputs: as_of&.inputs(blended))
     end
 
     # One goalie's roles and flags by season, read the way {#build} reads them, for pages that look
