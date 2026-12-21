@@ -50,8 +50,10 @@ RSpec.describe DraftTools::Backtest do
     expect(players(backtest.run(2 => :highest_drafted), 2)).to eq([3, 4])
   end
 
-  it "makes a team fall back to the earliest drafted when the player it really took is gone" do
-    run = backtest.run(2 => :ours)
+  it "makes a team fall back to the earliest drafted when the player it really took is gone, with +displaced: :earliest+" do
+    earliest = described_class.new(picks: picks, board: board, eligibility: eligibility, points: points,
+      starting_slots: {"C" => 1, "D" => 1}, flex: {}, displaced: :earliest)
+    run = earliest.run(2 => :ours)
     # Team 2 takes 2 and 4 by the board, so team 1's real pick of 2 is gone: it takes the earliest drafted left, 3.
     expect(players(run, 2)).to eq([2, 4])
     expect(players(run, 1)).to eq([1, 3])
@@ -152,6 +154,35 @@ RSpec.describe DraftTools::Backtest do
       free = described_class.new(picks: picks, board: board, eligibility: eligibility, points: points,
         starting_slots: {"C" => 2, "D" => 1}, flex: {}, position_limits: {"C" => 0})
       expect(players(free.run(1 => :ours), 1)).to eq([1, 2])
+    end
+  end
+
+  describe "displaced picks" do
+    # Team 1 really takes 3 then 2; team 2 really takes 1 then 4. With team 1 on +:ours+ taking 1 first,
+    # team 2's real pick of 1 is gone, and it needs a centre and a defence.
+    let(:picks) { [Pick.new(1, 1, 3), Pick.new(2, 2, 1), Pick.new(3, 2, 4), Pick.new(4, 1, 2)] }
+
+    def team2(displaced)
+      described_class.new(picks: picks, board: board, eligibility: eligibility, points: points,
+        starting_slots: {"C" => 1, "D" => 1}, flex: {}, displaced: displaced).run(1 => :ours).fetch(2).map(&:player_id)
+    end
+
+    it "takes the board's best player for a needed slot by default" do
+      expect(described_class.new(picks: picks, board: board, eligibility: eligibility, points: points,
+        starting_slots: {"C" => 1, "D" => 1}, flex: {}).run(1 => :ours).fetch(2).map(&:player_id)).to eq([2, 4])
+      expect(team2(:board)).to eq([2, 4])
+    end
+
+    it "takes the best projection with +:projection+" do
+      expect(team2(:projection)).to eq([2, 4])
+    end
+
+    it "takes the earliest drafted player left with +:earliest+, as earlier versions did" do
+      expect(team2(:earliest)).to eq([3, 4])
+    end
+
+    it "rejects an unknown rule" do
+      expect { team2(:nope) }.to raise_error(ArgumentError, /unknown displaced rule/)
     end
   end
 
