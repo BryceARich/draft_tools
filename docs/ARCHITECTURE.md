@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** plan, plus `ScoringRules` (C2-01), `RescoreHistory` (C2-02), `ProjectionBlend` (C2-03) and the app shell (C2-10) in `lib/`. When code lands and differs, update this file in the
+> **Status:** plan, plus `ScoringRules` (C2-01), `RescoreHistory` (C2-02), `ProjectionBlend` (C2-03), `ValueBoard` (C2-04) and the app shell (C2-10) in `lib/`. When code lands and differs, update this file in the
 > same PR.
 
 ```mermaid
@@ -22,8 +22,7 @@ flowchart LR
 - **Rescored history** (`lib/draft_tools/rescore_history.rb`) scores the last N seasons' raw stat lines
   under the rules ([ADR 0003](adr/0003-rescore-history.md)). Each season also carries games played and points per game (a rate for interpretation; `points` is never prorated).
 - **Projection blend** (`lib/draft_tools/projection_blend.rb`) weights ESPN's projection and past seasons' rescored points into `projected_points` ([ADR 0004](adr/0004-projection-blend.md)); missing components are renormalised away.
-- **Values** depend on league size and roster slots. Whether hockey also needs categories valuation
-  is open (C2-07).
+- **Value board** (`lib/draft_tools/value_board.rb`) values each player over a replacement-level player at their best eligible position, from the league's team count and roster slots, bench included ([ADR 0005](adr/0005-value-over-replacement.md)). Games played and goalie roles are shown and flagged, never used to adjust. Whether hockey also needs categories valuation is open (C2-07).
 - **Output** that includes licensed data stays outside the repo
   ([ADR 0001](adr/0001-scaffold-and-licensed-data-guard.md)).
 
