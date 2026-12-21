@@ -16,6 +16,9 @@ trails them in rounds 11-22:
 | Maintainer's real picks | 262 | 201 |
 | Our board, for slots still needed | 277 | 167 |
 
+(Both columns are under today's replay rule for a team whose real pick our strategy took; see the
+findings, where that rule turns out to explain much of the late gap.)
+
 In rounds 19 and later the board takes a goalie 53% of the time (the maintainer 8%), and drafts 4.8
 goalies a team (the maintainer 4.0). The league's limit is 4 goalies a roster. Only aggregates over
 the 10 league-seasons are shown here; no league or player data is in this ADR. Calibration
@@ -83,10 +86,33 @@ include 41 defensemen against his 30, and its late forwards score 171 against hi
 board's defensemen at the starting count helps his team by +2.4 points a pick but costs the room's
 teams -0.7, so it is not enough alone.
 
-**What is unexplained.** About 30 of the 33 points a pick remain after the cap, role and depth tests.
-The rest may be knowledge the board lacks (news, prospects, call-ups), which the backtest cannot test,
-or the yardstick: points per late pick counts every pick, but only the points of a team's best lineup
-count, so a bench player's season mostly doesn't.
+**Much of the late gap is the replay itself (the maintainer's fourth explanation).** In the
+one-team-at-a-time replay every other team keeps its real picks. When our strategy takes a player
+another team really drafted later, that team's pick is gone and it takes the earliest-drafted player
+still left. That cascades, and in later rounds it need not be what the team would do. The maintainer's
+real picks have no such displacement, so they are scored on a cleaner draft than ours. Under today's rule
+6.5 opponent picks a replay in rounds 11-22 (7% of them) and 5.8 in rounds 1-10 are replaced this way.
+Changing only the rule for a displaced pick, for the maintainer's team (points per pick, rounds 11-22):
+
+| Others in the room | Real picks | Our board | Gap |
+|---|---|---|---|
+| Real picks; a displaced team takes the earliest drafted (today) | 201 | 168 | -33 |
+| Real picks; a displaced team takes our board's best for need | 201 | 185 | -16 |
+| Real picks; a displaced team takes the best projection | 201 | 186 | -15 |
+| Every other team uses our board (same room for both) | 184 | 182 | -2 |
+| Every other team takes the best projection (same room for both) | 179 | 187 | +8 |
+
+In the same room for both strategies the late-round deficit nearly disappears, and our board leads in
+rounds 1-10 by 19 and 8 points a pick in those two rooms. Across every team in the leagues the picture
+is the same, with a gap of -23 today, -5 to -7 when displaced teams re-pick by board or projection,
+and +5 to +14 in the same-room runs. So most of the 33 points is the yardstick, not bad late picks:
+the real picks are scored with no displacement, and ours with it.
+
+**What is unexplained.** After the replay rule, the roster cap and the role and depth tests, 15 or so
+points of the maintainer's gap remain in the least favorable replay and about none in the same-room
+ones. What is left may be knowledge the board lacks (news, prospects, call-ups), which the backtest
+cannot test, or the yardstick: points per late pick counts every pick, but only the points of a
+team's best lineup count, so a bench player's season mostly doesn't.
 
 ## Decision
 
@@ -119,15 +145,22 @@ Proposed, for the maintainer to approve before any code:
 5. **Judge the change by lineup points, not points per pick.** The backtest also reports each team's
    best lineup from its picks under the league's slots, so a bench player counts only as much as he
    fills in.
-6. **Acceptance.** On the same 10 league-seasons, with the weights fitted on some seasons and checked
+6. **Compare in the same room and say what a displaced team does.** The backtest's headline
+   comparison puts both strategies in the same room (every other team using the same rule) and reports
+   the real-picks room beside it with the displaced-pick rule named, with the displaced team taking
+   its own board's best player left, not the earliest drafted, as the default. The 33-point late gap above is
+   from the rule the backtest has today and should not be quoted without that.
+7. **Acceptance.** On the same 10 league-seasons, with the weights fitted on some seasons and checked
    on the others as ADR 0045 does: no loss in rounds 1-10, and a narrower rounds 11-22 gap, and a higher
-   lineup total than today's board. If the held-out check fails, items 2 to 4 are not kept; item 1
-   stands regardless.
+   lineup total than today's board. If the held-out check fails, items 2 to 4 are not kept; items 1
+   and 6 stand regardless. The late-round gap is judged in the same room, since that is where it
+   largely vanishes today; the targets are no loss in rounds 1-10 and a higher lineup total.
 
 ## Alternatives considered
 
 - **Do nothing but the limit fix.** The limit fix removes the goalie excess and moves the late gap
-  by 1.6 points a pick, so it is not the cause of the gap.
+  by 1.6 points a pick, so it is not the cause of the gap. The replay rule (item 6) is the larger
+  part of it.
 - **A hard rule: at most 3 goalies, or no bench defensemen.** Simple, but the numbers above show it
   helping one team and hurting the others, and it breaks if the maintainer's settings change.
 - **Copy the maintainer's pick order for rounds 11-22.** Fits the past and teaches nothing for a
