@@ -70,8 +70,12 @@ module DraftTools
     #   +healthy+ totals; a player missing here counts as healthy
     # @param season_games [Integer, nil] games per team that season; with +games+, a skater who played
     #   under {HEALTHY_SHARE} of it missed time, a goalie under {HEALTHY_SHARE} of {GOALIE_STARTER_SHARE} of it
+    # @param position_limits [Hash{String => Integer}] position => most players a roster may hold,
+    #   counting keepers (+settings[:position_limits]+); a position missing or at 0 is unlimited. No
+    #   strategy but +:real+ takes a player whose every limited position is full.
     def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
-      games: {}, season_games: nil)
+      games: {}, season_games: nil, position_limits: {})
+      @limits = position_limits.select { |_, limit| limit.to_i.positive? }
       @games = games
       @season_games = season_games
       @picks = picks.sort_by(&:overall_pick)
@@ -191,23 +195,43 @@ module DraftTools
     def choose(strategy, pick, taken, rosters)
       case strategy
       when :real then taken[pick.player_id] ? highest_drafted(taken) : pick.player_id
-      when :ours then best_for_need(taken, rosters[pick.team_id]) || best_overall_value(taken) || highest_drafted(taken)
-      when :best_overall then @board.reject { taken[it.player_id] }.max_by(&:projected_points)&.player_id || highest_drafted(taken)
-      when :highest_drafted then highest_drafted(taken)
+      when :ours
+        roster = rosters[pick.team_id]
+        best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
+      when :best_overall
+        roster = rosters[pick.team_id]
+        @board.reject { taken[it.player_id] || full?(roster, it.player_id) }.max_by(&:projected_points)&.player_id ||
+          highest_drafted(taken, roster)
+      when :highest_drafted then highest_drafted(taken, rosters[pick.team_id])
       end
     end
 
-    def highest_drafted(taken)
-      @drafted_rank.reject { |id, _| taken[id] }.min_by { |_, rank| rank }&.first
+    # The position a roster counts a player toward when checking limits: his first eligible position.
+    def home(id)
+      Array(@eligibility[id]).first
     end
 
-    def best_overall_value(taken)
-      @board.reject { taken[it.player_id] }.max_by(&:value)&.player_id
+    # Whether a roster has no room for a player under the league's position limits: each position he
+    # is eligible for is limited and already full. A player with any unlimited position fits.
+    def full?(roster, id)
+      slots = Array(@eligibility[id])
+      return false if slots.empty? || @limits.empty?
+
+      slots.all? { |slot| @limits.key?(slot) && roster.count { home(it) == slot } >= @limits.fetch(slot) }
+    end
+
+    def highest_drafted(taken, roster = [])
+      @drafted_rank.reject { |id, _| taken[id] || full?(roster, id) }.min_by { |_, rank| rank }&.first
+    end
+
+    def best_overall_value(taken, roster = [])
+      @board.reject { taken[it.player_id] || full?(roster, it.player_id) }.max_by(&:value)&.player_id
     end
 
     def best_for_need(taken, roster)
       open = open_slots(roster)
-      @board.reject { taken[it.player_id] || (open & Array(@eligibility[it.player_id])).empty? }.max_by(&:value)&.player_id
+      @board.reject { taken[it.player_id] || full?(roster, it.player_id) || (open & Array(@eligibility[it.player_id])).empty? }
+        .max_by(&:value)&.player_id
     end
 
     # Starting slots a roster hasn't filled: positions are filled before flex slots.
@@ -221,8 +245,9 @@ module DraftTools
     end
 
     def view_of(pick, taken, rosters)
-      left = @board.reject { taken[it.player_id] }
-      by_slot = open_slots(rosters[pick.team_id]).to_h do |slot|
+      roster = rosters[pick.team_id]
+      left = @board.reject { taken[it.player_id] || full?(roster, it.player_id) }
+      by_slot = open_slots(roster).to_h do |slot|
         [slot, left.select { Array(@eligibility[it.player_id]).include?(slot) }.max_by(&:value)&.player_id]
       end.compact
       overall = left.max_by(&:value)&.player_id

@@ -87,6 +87,46 @@ RSpec.describe DraftTools::Backtest do
     expect(views.last.best_by_slot.keys).to eq(["D"])
   end
 
+  describe "position limits" do
+    # The same league, but a roster may hold only one centre though two centre slots start.
+    let(:limited) do
+      described_class.new(picks: picks, board: board, eligibility: eligibility, points: points,
+        starting_slots: {"C" => 2, "D" => 1}, flex: {}, position_limits: {"C" => 1})
+    end
+
+    it "never takes a player whose position is full, even for an open slot" do
+      expect(players(limited.run(1 => :ours), 1)).to eq([1, 5])
+    end
+
+    it "applies to the +:best_overall+ and +:highest_drafted+ strategies too" do
+      expect(players(limited.run(1 => :best_overall), 1)).to eq([1, 5])
+      expect(players(limited.run(1 => :highest_drafted), 1)).to eq([1, 4]).or eq([1, 5])
+    end
+
+    it "counts keepers toward the limit" do
+      kept = [Pick.new(1, 1, 1, true), Pick.new(2, 2, 3), Pick.new(3, 2, 4), Pick.new(4, 1, 2)]
+      backtest = described_class.new(picks: kept, board: board, eligibility: eligibility, points: points,
+        starting_slots: {"C" => 2, "D" => 1}, flex: {}, position_limits: {"C" => 1})
+      expect(players(backtest.run(1 => :ours), 1)).to eq([1, 5])
+    end
+
+    it "leaves the real picks alone" do
+      expect(players(limited.run(:real), 1)).to eq([1, 2])
+    end
+
+    it "keeps full positions out of the pick view's suggestions" do
+      view = limited.pick_views.last # team 1's second pick, after it holds a centre
+      expect(view.best_overall).to eq(5)
+      expect(view.best_by_slot).not_to have_key("C")
+    end
+
+    it "ignores a limit of zero and no limits at all" do
+      free = described_class.new(picks: picks, board: board, eligibility: eligibility, points: points,
+        starting_slots: {"C" => 2, "D" => 1}, flex: {}, position_limits: {"C" => 0})
+      expect(players(free.run(1 => :ours), 1)).to eq([1, 2])
+    end
+  end
+
   it "rejects an unknown strategy" do
     expect { backtest.run(:magic) }.to raise_error(ArgumentError)
   end
