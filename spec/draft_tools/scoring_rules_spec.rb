@@ -49,3 +49,20 @@ RSpec.describe DraftTools::ScoringRules do
     expect(other.diff(rules)).to eq({})
   end
 end
+
+RSpec.describe DraftTools::ScoringRules, ".from_settings scoring types" do
+  def settings(type)
+    {game: :hockey, scoring: {"13" => 3}, scoring_type: type}.compact
+  end
+
+  it "accepts points formats, and settings that don't say" do
+    %w[H2H_POINTS TOTAL_POINTS].each { |type| expect(described_class.from_settings(settings(type)).game).to eq(:hockey) }
+    expect(described_class.from_settings(settings(nil)).game).to eq(:hockey)
+  end
+
+  it "refuses categories and roto leagues" do
+    %w[H2H_CATEGORY H2H_MOST_CATEGORIES ROTO].each do |type|
+      expect { described_class.from_settings(settings(type)) }.to raise_error(described_class::UnsupportedFormat, /#{type}/)
+    end
+  end
+end

@@ -157,6 +157,8 @@ module DraftTools
           reviews.review(game, league[:league_id], season: season, current: season == current)
         rescue SportsIngest::NotFound
           nil # the league has no draft that season: the page says so
+        rescue ScoringRules::UnsupportedFormat
+          request.halt(unsupported_format_page)
         end
         view "draft_review", locals: {game: game, league: league, season: season, current: current,
                                       review: review, mine: mine}
@@ -190,6 +192,12 @@ module DraftTools
 
       def error_kind(error)
         error.is_a?(SportsIngest::AuthError) ? :auth : :espn
+      end
+
+      def unsupported_format_page
+        response.status = 422
+        view("not_found", locals: {message: "This league isn't scored by points. Only points leagues are " \
+          "supported for now (categories leagues come later)."})
       end
 
       def not_found_page(message)
