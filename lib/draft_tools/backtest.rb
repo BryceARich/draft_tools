@@ -70,8 +70,12 @@ module DraftTools
     #   +healthy+ totals; a player missing here counts as healthy
     # @param season_games [Integer, nil] games per team that season; with +games+, a skater who played
     #   under {HEALTHY_SHARE} of it missed time, a goalie under {HEALTHY_SHARE} of {GOALIE_STARTER_SHARE} of it
+    # @param position_limits [Hash{String => Integer}] position => most players a roster may hold,
+    #   counting keepers (+settings[:position_limits]+); a position missing or at 0 is unlimited. No
+    #   strategy takes a player whose every limited position is full.
     def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
-      games: {}, season_games: nil)
+      games: {}, season_games: nil, position_limits: {})
+      @limits = position_limits.to_h { |pos, limit| [pos.to_s, limit.to_i] }.select { |_, limit| limit.positive? }
       @games = games
       @season_games = season_games
       @picks = picks.sort_by(&:overall_pick)
@@ -101,14 +105,14 @@ module DraftTools
     # @raise [ArgumentError] for an unknown strategy
     def run(strategies)
       taken = kept
-      rosters = Hash.new { |hash, id| hash[id] = [] }
+      rosters = kept_rosters
       out = Hash.new { |hash, id| hash[id] = [] }
       @picks.each do |pick|
         id = pick.keeper ? pick.player_id : choose(strategy_for(strategies, pick.team_id), pick, taken, rosters)
         next unless id # nobody left to take
 
         taken[id] = true
-        rosters[pick.team_id] << id
+        rosters[pick.team_id] << id unless pick.keeper # keepers are on their rosters from the start
         out[pick.team_id] << Choice.new(overall_pick: pick.overall_pick, team_id: pick.team_id, player_id: id,
           points: @points.fetch(id, 0).to_f, keeper: pick.keeper ? true : false)
       end
@@ -165,11 +169,11 @@ module DraftTools
     # @return [Array<PickView>] keepers left out
     def pick_views
       taken = kept
-      rosters = Hash.new { |hash, id| hash[id] = [] }
+      rosters = kept_rosters
       @picks.filter_map do |pick|
         view = view_of(pick, taken, rosters) unless pick.keeper
         taken[pick.player_id] = true
-        rosters[pick.team_id] << pick.player_id
+        rosters[pick.team_id] << pick.player_id unless pick.keeper
         view
       end
     end
@@ -181,6 +185,14 @@ module DraftTools
       @picks.select(&:keeper).to_h { [it.player_id, true] }
     end
 
+    # Each team's keepers: they are on its roster from the start, so limits and open slots count them
+    # before their own pick comes up.
+    def kept_rosters
+      rosters = Hash.new { |hash, id| hash[id] = [] }
+      @picks.select(&:keeper).each { rosters[it.team_id] << it.player_id }
+      rosters
+    end
+
     def strategy_for(strategies, team_id)
       strategy = strategies.is_a?(Symbol) ? strategies : strategies.fetch(team_id, :real)
       raise ArgumentError, "unknown strategy #{strategy.inspect}" unless STRATEGIES.include?(strategy)
@@ -189,25 +201,54 @@ module DraftTools
     end
 
     def choose(strategy, pick, taken, rosters)
+      roster = rosters[pick.team_id]
       case strategy
-      when :real then taken[pick.player_id] ? highest_drafted(taken) : pick.player_id
-      when :ours then best_for_need(taken, rosters[pick.team_id]) || best_overall_value(taken) || highest_drafted(taken)
-      when :best_overall then @board.reject { taken[it.player_id] }.max_by(&:projected_points)&.player_id || highest_drafted(taken)
-      when :highest_drafted then highest_drafted(taken)
+      when :real then taken[pick.player_id] ? highest_drafted(taken, roster) : pick.player_id
+      when :ours then best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
+      when :best_overall
+        full = full_check(roster)
+        @board.reject { taken[it.player_id] || full.call(it.player_id) }.max_by(&:projected_points)&.player_id ||
+          highest_drafted(taken, roster)
+      when :highest_drafted then highest_drafted(taken, roster)
       end
     end
 
-    def highest_drafted(taken)
-      @drafted_rank.reject { |id, _| taken[id] }.min_by { |_, rank| rank }&.first
+    # A test of whether a roster has no room for a player under the league's position limits: each position
+    # he is eligible for is limited and already full. A player with any unlimited position fits. Roster
+    # players are counted at the first position of theirs that still has room, so a centre-winger fills a
+    # winger spot once centres are full, as the board's own count does.
+    #
+    # @return [#call] player ID => Boolean
+    def full_check(roster)
+      return ->(_id) { false } if @limits.empty?
+
+      counts = Hash.new(0)
+      roster.each do |id|
+        slots = Array(@eligibility[id])
+        slot = slots.find { !@limits.key?(it) || counts[it] < @limits.fetch(it) } || slots.first
+        counts[slot] += 1
+      end
+      lambda do |id|
+        slots = Array(@eligibility[id])
+        !slots.empty? && slots.all? { @limits.key?(it) && counts[it] >= @limits.fetch(it) }
+      end
     end
 
-    def best_overall_value(taken)
-      @board.reject { taken[it.player_id] }.max_by(&:value)&.player_id
+    def highest_drafted(taken, roster = [])
+      full = full_check(roster)
+      @drafted_rank.reject { |id, _| taken[id] || full.call(id) }.min_by { |_, rank| rank }&.first
+    end
+
+    def best_overall_value(taken, roster = [])
+      full = full_check(roster)
+      @board.reject { taken[it.player_id] || full.call(it.player_id) }.max_by(&:value)&.player_id
     end
 
     def best_for_need(taken, roster)
       open = open_slots(roster)
-      @board.reject { taken[it.player_id] || (open & Array(@eligibility[it.player_id])).empty? }.max_by(&:value)&.player_id
+      full = full_check(roster)
+      @board.reject { taken[it.player_id] || full.call(it.player_id) || (open & Array(@eligibility[it.player_id])).empty? }
+        .max_by(&:value)&.player_id
     end
 
     # Starting slots a roster hasn't filled: positions are filled before flex slots.
@@ -221,8 +262,10 @@ module DraftTools
     end
 
     def view_of(pick, taken, rosters)
-      left = @board.reject { taken[it.player_id] }
-      by_slot = open_slots(rosters[pick.team_id]).to_h do |slot|
+      roster = rosters[pick.team_id]
+      full = full_check(roster)
+      left = @board.reject { taken[it.player_id] || full.call(it.player_id) }
+      by_slot = open_slots(roster).to_h do |slot|
         [slot, left.select { Array(@eligibility[it.player_id]).include?(slot) }.max_by(&:value)&.player_id]
       end.compact
       overall = left.max_by(&:value)&.player_id

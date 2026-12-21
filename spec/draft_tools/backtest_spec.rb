@@ -87,6 +87,64 @@ RSpec.describe DraftTools::Backtest do
     expect(views.last.best_by_slot.keys).to eq(["D"])
   end
 
+  describe "position limits" do
+    # The same league, but a roster may hold only one centre though two centre slots start.
+    let(:limited) do
+      described_class.new(picks: picks, board: board, eligibility: eligibility, points: points,
+        starting_slots: {"C" => 2, "D" => 1}, flex: {}, position_limits: {"C" => 1})
+    end
+
+    it "never takes a player whose position is full, even for an open slot" do
+      expect(players(limited.run(1 => :ours), 1)).to eq([1, 5])
+    end
+
+    it "applies to the +:best_overall+ and +:highest_drafted+ strategies too" do
+      expect(players(limited.run(1 => :best_overall), 1)).to eq([1, 5])
+      expect(players(limited.run(1 => :highest_drafted), 1)).to eq([1]) # only the full centre was left to take
+    end
+
+    it "counts keepers toward the limit" do
+      kept = [Pick.new(1, 1, 1, true), Pick.new(2, 2, 3), Pick.new(3, 2, 4), Pick.new(4, 1, 2)]
+      backtest = described_class.new(picks: kept, board: board, eligibility: eligibility, points: points,
+        starting_slots: {"C" => 2, "D" => 1}, flex: {}, position_limits: {"C" => 1})
+      expect(players(backtest.run(1 => :ours), 1)).to eq([1, 5])
+    end
+
+    it "counts a keeper before his own pick comes up" do
+      late_keeper = [Pick.new(1, 2, 3), Pick.new(2, 1, 1), Pick.new(3, 1, 4), Pick.new(4, 1, 2, true)]
+      backtest = described_class.new(picks: late_keeper, board: board, eligibility: eligibility, points: points,
+        starting_slots: {"C" => 2, "D" => 1}, flex: {}, position_limits: {"C" => 1})
+      # Team 1 keeps centre 2 (at pick 4), so it is full of centres at pick 2 and takes a defenceman.
+      expect(players(backtest.run(1 => :ours), 1)).to eq([4, 5, 2])
+    end
+
+    it "counts a player eligible at two positions at one that has room" do
+      multi = {1 => %w[C], 2 => %w[C W], 3 => %w[W], 4 => %w[D]}
+      b = [Line.new(1, 50.0, 300.0), Line.new(2, 40.0, 280.0), Line.new(3, 30.0, 200.0), Line.new(4, 5.0, 100.0)]
+      pks = [Pick.new(1, 1, 1), Pick.new(2, 2, 4), Pick.new(3, 2, 3), Pick.new(4, 1, 3)]
+      backtest = described_class.new(picks: pks, board: b, eligibility: multi, points: {}, starting_slots: {"C" => 1, "W" => 1},
+        flex: {}, position_limits: {"C" => 1, "W" => 1})
+      # Team 1 holds the centre; the centre-winger fits as its winger, then nobody fits.
+      expect(players(backtest.run(1 => :ours), 1)).to eq([1, 2])
+    end
+
+    it "leaves the real picks alone" do
+      expect(players(limited.run(:real), 1)).to eq([1, 2])
+    end
+
+    it "keeps full positions out of the pick view's suggestions" do
+      view = limited.pick_views.last # team 1's second pick, after it holds a centre
+      expect(view.best_overall).to eq(5)
+      expect(view.best_by_slot).not_to have_key("C")
+    end
+
+    it "ignores a limit of zero and no limits at all" do
+      free = described_class.new(picks: picks, board: board, eligibility: eligibility, points: points,
+        starting_slots: {"C" => 2, "D" => 1}, flex: {}, position_limits: {"C" => 0})
+      expect(players(free.run(1 => :ours), 1)).to eq([1, 2])
+    end
+  end
+
   it "rejects an unknown strategy" do
     expect { backtest.run(:magic) }.to raise_error(ArgumentError)
   end
