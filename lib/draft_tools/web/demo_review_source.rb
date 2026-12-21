@@ -15,6 +15,12 @@ module DraftTools
       # The first ESPN season the demo leagues played (2024-25 hockey).
       FIRST_SEASON = 2025
 
+      # Starting slots for the invented league's backtest.
+      BACKTEST_SLOTS = {"C" => 1, "LW" => 1, "RW" => 1, "D" => 1, "G" => 1}.freeze
+
+      # A board row in the shape {Backtest} reads: the demo has no full {ValueBoard}.
+      BoardLine = Struct.new(:player_id, :projected_points, :value, keyword_init: true)
+
       # @param path [String] a JSON file with +my_team_id+, +teams+, +picks+ and +players+
       # @raise [Errno::ENOENT] if +path+ doesn't exist
       # @raise [JSON::ParserError] if it isn't JSON
@@ -40,6 +46,29 @@ module DraftTools
         share = current ? 1 / 3r : 1
         DraftReview.new(draft: draft, teams: @data[:teams], seasons: seasons(share), players: players,
           my_team_id: @data[:my_team_id], in_progress: current, goalie_roles: goalie_roles)
+      end
+
+      # The invented draft's backtest: a board valued from each player's invented preseason projection
+      # against the lowest at his position, replayed against the draft's real points.
+      #
+      # @param game [Symbol] one of {Web::GAMES}
+      # @param league_id [Integer] ESPN's league ID (unused)
+      # @param season [Integer] ESPN's season ID
+      # @return [BacktestReport]
+      # @raise [SportsIngest::NotFound] for a season before {FIRST_SEASON}
+      def backtest(game, league_id, season:)
+        review(game, league_id, season: season, current: false) # the same not-found rule
+        players = @data[:players]
+        floor = players.group_by { it[:position] }.transform_values { |list| list.map { it[:projected] }.min }
+        board = players.map do |player|
+          BoardLine.new(player_id: player[:player_id], projected_points: player[:projected].to_f,
+            value: (player[:projected] - floor.fetch(player[:position])).to_f)
+        end
+        picks = draft.picks
+        backtest = Backtest.new(picks: picks, board: board, eligibility: players.to_h { [it[:player_id], [it[:position]]] },
+          points: players.to_h { [it[:player_id], it[:points]] }, starting_slots: BACKTEST_SLOTS, flex: {})
+        BacktestReport.new(backtest, names: players.to_h { [it[:player_id], it[:name]] },
+          teams: @data[:teams].to_h { [it[:id], it[:name]] })
       end
 
       # @return [Boolean] true: this draft is invented

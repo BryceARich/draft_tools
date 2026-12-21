@@ -1,0 +1,34 @@
+<% @title = "#{league[:name]} backtest #{season_label(game, season)}" %>
+<article class="review">
+  <p class="crumb"><a href="<%= league_path(game, league) %>"><%= league[:name] %></a> · <a href="<%= review_path(game, league, season: season) %>">Draft review</a></p>
+  <h1>Backtest <span class="season"><%= season_label(game, season) %></span></h1>
+  <% if report.nil? %>
+    <p class="empty" role="status">No history for this season: this league has no <%= season_label(game, season) %> draft.</p>
+  <% else %>
+    <p class="lead">Each team's picks replayed one team at a time, everyone else drafting as they did, scored by <%= season_label(game, season) %> points. Keepers are never scored.</p>
+    <table class="picks">
+      <thead><tr><th scope="col">Strategy</th><th scope="col" class="num">League points</th></tr></thead>
+      <tbody>
+        <% DraftTools::Web::BacktestReport::STRATEGIES.each do |key, label| %>
+          <tr><td><%= label %></td><td class="num"><%= format("%.1f", report.summary[:totals].fetch(key)) %></td></tr>
+        <% end %>
+      </tbody>
+    </table>
+    <p class="note">If every team drafted this way instead:
+      <% report.everyone.each do |key, total| %><%= DraftTools::Web::BacktestReport::STRATEGIES.fetch(key).downcase %> <strong><%= format("%.1f", total) %></strong>; <% end %></p>
+    <table class="picks">
+      <thead><tr><th scope="col">Pick</th><th scope="col">Team</th><th scope="col">Taken</th><th scope="col">Best overall left</th><th scope="col">Best for each open slot</th></tr></thead>
+      <tbody>
+        <% report.views.each do |view| %>
+          <tr>
+            <td><%= view.overall_pick %></td>
+            <td><%= report.team(view.team_id) %></td>
+            <td><%= report.name(view.taken) %> <span class="owners"><%= format("%.1f", view.points.fetch(:taken)) %></span></td>
+            <td><%= view.best_overall ? report.name(view.best_overall) : "–" %><% if view.best_overall %> <span class="owners"><%= format("%.1f", view.points.fetch(:best_overall)) %></span><% end %></td>
+            <td><% view.best_by_slot.each do |slot, id| %><span class="tag"><%= slot %></span> <%= report.name(id) %> <span class="owners"><%= format("%.1f", view.points.fetch(slot)) %></span> <% end %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</article>

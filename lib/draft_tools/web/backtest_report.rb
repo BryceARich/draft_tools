@@ -1,0 +1,58 @@
+# frozen_string_literal: true
+
+module DraftTools
+  module Web
+    # What the backtest page shows: the replay's league summary, the all-teams run and the real draft
+    # pick by pick with the best players still there (ADR 0024). It runs {Backtest} on plain data, so
+    # {DemoReviewSource} and a future ESPN-backed source build it the same way.
+    #
+    # @example
+    #   report = DraftTools::Web::BacktestReport.new(backtest, names: {1 => "A Skater"}, teams: {1 => "Ice Pals"})
+    #   report.summary[:totals][:ours] # => 9602.1
+    class BacktestReport
+      # Strategies compared in the summary, in the order shown, with their labels.
+      STRATEGIES = {
+        real: "Actual picks",
+        ours: "Our board, for slots still needed",
+        best_overall: "Best overall by blended points",
+        highest_drafted: "Earliest drafted in the real draft"
+      }.freeze
+
+      # @param backtest [Backtest]
+      # @param names [Hash{Integer => String}] ESPN player ID => name
+      # @param teams [Hash{Integer => String}] team ID => name
+      def initialize(backtest, names:, teams:)
+        @backtest = backtest
+        @names = names
+        @teams = teams
+      end
+
+      # @return [Hash] {Backtest#league_summary} for {STRATEGIES}, one team at a time, other teams as drafted
+      def summary
+        @summary ||= @backtest.league_summary(STRATEGIES.keys)
+      end
+
+      # @return [Hash{Symbol => Float}] league total when every team uses the strategy ({Backtest#everyone})
+      def everyone
+        @everyone ||= %i[ours best_overall highest_drafted].to_h { [it, @backtest.everyone(it)[:league]] }
+      end
+
+      # @return [Array<Backtest::PickView>] the real picks
+      def views
+        @views ||= @backtest.pick_views
+      end
+
+      # @param id [Integer] ESPN player ID
+      # @return [String]
+      def name(id)
+        @names.fetch(id) { "ESPN player ##{id}" }
+      end
+
+      # @param id [Integer] team ID
+      # @return [String]
+      def team(id)
+        @teams.fetch(id) { "Team #{id}" }
+      end
+    end
+  end
+end

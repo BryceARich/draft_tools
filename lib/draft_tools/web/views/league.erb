@@ -8,6 +8,6 @@
       <dt>Teams</dt><dd><%= league[:size] %></dd>
       <dt>ESPN league ID</dt><dd><%= league[:league_id] %></dd>
     </dl>
-    <% if game == :hockey %><p><a href="<%= review_path(game, league) %>">Draft review</a>: every pick and how each player finished.</p><% end %>
+    <% if game == :hockey %><p><a href="<%= review_path(game, league) %>">Draft review</a>: every pick and how each player finished. <a href="<%= backtest_path(game, league) %>">Backtest</a>: how our board would have drafted.</p><% end %>
   </article>
 </div>

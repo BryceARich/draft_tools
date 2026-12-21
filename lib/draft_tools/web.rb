@@ -13,6 +13,7 @@ module DraftTools
     require_relative "web/season"
     require_relative "web/league_source"
     require_relative "web/demo_league_source"
+    require_relative "web/backtest_report"
     require_relative "web/review_source"
     require_relative "web/demo_review_source"
     require_relative "web/app"

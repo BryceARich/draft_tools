@@ -65,6 +65,44 @@ module DraftTools
           goalie_roles: current ? {} : goalie_roles(settings, draft, players, lines, before, start))
       end
 
+      # A league's backtest for one past season (ADR 0024): the board built from what was known before
+      # that season (ESPN's preseason projection and the three seasons before, as C2-14 does), replayed
+      # against the league's real draft and scored by the season's actual points under its rules.
+      # Hockey uses ESPN's numbers throughout, as {#review} does.
+      #
+      # @param game [Symbol] one of {Web::GAMES}
+      # @param league_id [Integer] ESPN's league ID
+      # @param season [Integer] ESPN's season ID, a past one
+      # @return [BacktestReport]
+      # @raise [SportsIngest::NotFound] if the league has no draft for +season+
+      # @raise [SportsIngest::AuthError] if the cookies are missing or ESPN rejects them
+      # @raise [ScoringRules::UnsupportedFormat] for a league that isn't scored by points
+      # @raise [ValueBoard::PoolTooSmall] if ESPN's player pool is missing players
+      def backtest(game, league_id, season:)
+        client = @client.call(game)
+        draft = SportsIngest::ESPN::Read::Drafts.new(client: client).history(league_id, season: season)
+        settings = SportsIngest::ESPN::Read::LeagueSettings.new(client: client).fetch(league_id, season: season)
+        rules = ScoringRules.from_settings(settings)
+        start = season - START_YEAR_OFFSET.fetch(game)
+        pool = @pool.call(game)
+        tool = RescoreHistory.new(rules)
+        projected_lines = pool.projected_stats(seasons: [start])
+        past = ((start - ProjectionBlend::DEFAULT_WEIGHTS.keys.grep(Integer).max)...start).map { season_lines(pool, it) }
+        history = tool.rescore(past.flatten)
+        blended = ProjectionBlend.new(rules).blend(projected: tool.rescore(projected_lines), history: history,
+          season: start)
+        eligibility = ValueBoard.eligibility(projected_lines, *past.reverse)
+        value_board = ValueBoard.new(settings)
+        board = value_board.build(blended, eligibility: eligibility, history: history).rows
+        actual = season_lines(pool, start)
+        points = tool.rescore(actual).to_h { [it.player_id, it.points] }
+        slots = settings.fetch(:roster_slots).except(ValueBoard::BENCH, ValueBoard::INJURED_RESERVE).select { |_, n| n.positive? }
+        backtest = Backtest.new(picks: draft.picks, board: board, eligibility: eligibility, points: points,
+          starting_slots: slots, flex: value_board.flex_slots)
+        names = (projected_lines + past.flatten + actual).to_h { [it.player_id, it.full_name] }
+        BacktestReport.new(backtest, names: names, teams: settings[:teams].to_h { [it[:id], it[:name]] })
+      end
+
       # @return [Boolean] false: this source reads the user's own leagues
       def demo?
         false

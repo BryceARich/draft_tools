@@ -384,3 +384,25 @@ RSpec.describe DraftTools::ValueBoard, "inputs" do
     expect(described_class.inputs([blended(1 => 90.0)]).projection).to be(false)
   end
 end
+
+RSpec.describe DraftTools::ValueBoard, "a combined forward slot" do
+  def blended(id, points)
+    DraftTools::ProjectionBlend::Blended.new(player_id: id, full_name: "P#{id}", season: 2025, projected_points: points,
+      components: {projection: points}, weights: {}, sources: {})
+  end
+
+  # An invented league that starts "F" forwards and D, as ESPN leagues may, not C, LW and RW.
+  let(:settings) { {game: "fhl", size: 1, roster_slots: {"F" => 1, "D" => 1, "UTIL" => 1}} }
+  let(:board) { described_class.new(settings) }
+
+  it "treats F as a position, so forwards are valued and not left unplaced" do
+    expect(board.positions).to contain_exactly("F", "D")
+    expect(board.flex_slots["UTIL"]).to include("F", "D")
+    players = [blended(1, 300.0), blended(2, 200.0), blended(3, 150.0), blended(4, 100.0)]
+    eligibility = {1 => %w[F UTIL], 2 => %w[F UTIL], 3 => %w[D UTIL], 4 => %w[D UTIL]}
+    result = board.build(players, eligibility: eligibility)
+    expect(result.unplaced).to be_empty
+    expect(result.rows.first.position).to eq("F")
+    expect(result.replacement.keys).to contain_exactly("F", "D")
+  end
+end

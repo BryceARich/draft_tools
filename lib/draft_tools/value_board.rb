@@ -187,7 +187,22 @@ module DraftTools
     #
     # @return [Array<String>]
     def positions
-      starting_slots.keys - FLEX_SLOTS.fetch(game).keys
+      starting_slots.keys - flex_slots.keys
+    end
+
+    # The flex slots this league really has. ESPN hockey leagues may start a combined +"F"+ slot
+    # instead of +"C"+, +"LW"+ and +"RW"+: with none of those in the league, +"F"+ is a position of
+    # its own (forwards are eligible for it), and a +"UTIL"+ slot takes it too.
+    #
+    # @return [Hash{String => Array<String>}] flex slot => the positions it takes
+    def flex_slots
+      @flex_slots ||= begin
+        table = FLEX_SLOTS.fetch(game)
+        combined = table.select { |slot, takes| starting_slots.key?(slot) && (takes & starting_slots.keys).empty? }
+        table.except(*combined.keys).transform_values do |takes|
+          takes + combined.select { |_, own| (own - takes).empty? }.keys
+        end
+      end
     end
 
     # Games each team plays in a season: the +season_games+ given, else {SeasonGames}.
@@ -337,7 +352,7 @@ module DraftTools
         open[pos] -= 1
         return pos
       end
-      FLEX_SLOTS.fetch(game).each do |flex, takes|
+      flex_slots.each do |flex, takes|
         next unless slots.include?(flex) && open.fetch(flex, 0).positive?
 
         pos = scarcest(home.select { takes.include?(it) && !limited?(it, totals) }, remaining)
