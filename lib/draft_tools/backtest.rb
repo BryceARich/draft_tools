@@ -14,6 +14,7 @@ module DraftTools
   # - +:ours+ the board's best value among players for a slot the team still needs, else the best overall
   # - +:best_overall+ the highest blended points, ignoring slots (a room that drafts by projections)
   # - +:highest_drafted+ whoever went earliest in the real draft among those left
+  # - anything you add with +custom:+ (a later +:tiers+ strategy plugs in here, see {Context})
   #
   # @example Our board against the real picks, one team at a time
   #   backtest = DraftTools::Backtest.new(picks: draft.picks, board: result.rows, eligibility: eligibility,
@@ -22,6 +23,20 @@ module DraftTools
   class Backtest
     # The strategies a team can use.
     STRATEGIES = %i[real ours best_overall highest_drafted].freeze
+
+    # What a custom strategy sees when it picks: the pick being made and the state of the draft so far.
+    #
+    # @!attribute [r] pick
+    #   @return [#overall_pick, #team_id] the real pick whose turn it is
+    # @!attribute [r] left
+    #   @return [Array<ValueBoard::Row>] the board's players nobody has taken yet
+    # @!attribute [r] roster
+    #   @return [Array<Integer>] the player IDs this team already has, keepers included
+    # @!attribute [r] open_slots
+    #   @return [Array<String>] starting slots this team hasn't filled
+    # @!attribute [r] eligibility
+    #   @return [Hash{Integer => Array<String>}] ESPN player ID => slot names
+    Context = Struct.new(:pick, :left, :roster, :open_slots, :eligibility, keyword_init: true)
 
     # The share of a full season a player must play to count as healthy in the +healthy+ totals (ADR 0045).
     HEALTHY_SHARE = 0.8
@@ -70,8 +85,16 @@ module DraftTools
     #   +healthy+ totals; a player missing here counts as healthy
     # @param season_games [Integer, nil] games per team that season; with +games+, a skater who played
     #   under {HEALTHY_SHARE} of it missed time, a goalie under {HEALTHY_SHARE} of {GOALIE_STARTER_SHARE} of it
+    # @param custom [Hash{Symbol => #call}] extra strategies by name. Each is called with a {Context} and
+    #   returns the player ID to take, or +nil+ to fall back to the best overall on the board. This is
+    #   where a tier- and run-aware strategy (ADR 0026, once approved) plugs in with no change here.
+    # @raise [ArgumentError] if a custom name is already a built-in strategy
     def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
-      games: {}, season_games: nil)
+      games: {}, season_games: nil, custom: {})
+      clash = custom.keys & STRATEGIES
+      raise ArgumentError, "custom strategy names already built in: #{clash.join(", ")}" unless clash.empty?
+
+      @custom = custom
       @games = games
       @season_games = season_games
       @picks = picks.sort_by(&:overall_pick)
@@ -83,6 +106,13 @@ module DraftTools
       @slots = starting_slots
       @flex = flex
       @drafted_rank = @picks.reject(&:keeper).to_h { [it.player_id, it.overall_pick] }
+    end
+
+    # Every strategy a team can use here: the built-in ones, then any custom ones.
+    #
+    # @return [Array<Symbol>]
+    def available_strategies
+      STRATEGIES + @custom.keys
     end
 
     # Every team in the draft.
@@ -154,10 +184,34 @@ module DraftTools
     # Run 3: every team drafts with one strategy.
     #
     # @param strategy [Symbol]
-    # @return [Hash] +:totals+ team ID => points, +:league+ their sum
+    # @return [Hash] +:totals+ team ID => points, +:league+ their sum, +:by_position+ draft position
+    #   (1 is the team with the first real pick) => points; shows how much where you pick matters
+    #   when nobody outdrafts anyone
     def everyone(strategy)
       totals = run(strategy).transform_values { total(it) }
-      {totals: totals, league: totals.values.sum}
+      totals = team_ids.to_h { [it, totals.fetch(it, 0.0)] }
+      {totals: totals, league: totals.values.sum,
+       by_position: draft_order.each_with_index.to_h { |id, i| [i + 1, totals.fetch(id)] }}
+    end
+
+    # Run 2: one team at a time against rooms that draft in other ways (ADR 0024).
+    #
+    # @param strategies [Array<Symbol>] what the team tries
+    # @param opponent_modes [Array<Symbol>] how every other team drafts, each a strategy
+    # @param healthy [Boolean] leave out players who missed time
+    # @return [Hash{Symbol => Hash}] opponent mode => {#league_summary}
+    # @example
+    #   backtest.against_opponents(%i[real ours], %i[ours best_overall])[:best_overall][:totals][:ours]
+    def against_opponents(strategies, opponent_modes, healthy: false)
+      opponent_modes.to_h { [it, league_summary(strategies, opponents: it, healthy: healthy)] }
+    end
+
+    # Teams in the order of their first real pick, which is their draft position.
+    #
+    # @return [Array<Integer>]
+    def draft_order
+      first = @picks.reject(&:keeper).map(&:team_id).uniq
+      first + (team_ids - first)
     end
 
     # The real draft pick by pick, with the board's best players still available.
@@ -183,7 +237,7 @@ module DraftTools
 
     def strategy_for(strategies, team_id)
       strategy = strategies.is_a?(Symbol) ? strategies : strategies.fetch(team_id, :real)
-      raise ArgumentError, "unknown strategy #{strategy.inspect}" unless STRATEGIES.include?(strategy)
+      raise ArgumentError, "unknown strategy #{strategy.inspect}" unless available_strategies.include?(strategy)
 
       strategy
     end
@@ -194,7 +248,17 @@ module DraftTools
       when :ours then best_for_need(taken, rosters[pick.team_id]) || best_overall_value(taken) || highest_drafted(taken)
       when :best_overall then @board.reject { taken[it.player_id] }.max_by(&:projected_points)&.player_id || highest_drafted(taken)
       when :highest_drafted then highest_drafted(taken)
+      else custom_choice(strategy, pick, taken, rosters[pick.team_id])
       end
+    end
+
+    # A custom strategy's pick; the best overall, then the earliest drafted, if it names no one, or one already gone or not on the board.
+    def custom_choice(strategy, pick, taken, roster)
+      left = @board.reject { taken[it.player_id] }
+      context = Context.new(pick: pick, left: left, roster: roster.dup, open_slots: open_slots(roster),
+        eligibility: @eligibility)
+      id = @custom.fetch(strategy).call(context)
+      (id if left.any? { it.player_id == id }) || best_overall_value(taken) || highest_drafted(taken)
     end
 
     def highest_drafted(taken)

@@ -139,3 +139,59 @@ RSpec.describe DraftTools::Backtest, "totals without missed time" do
     expect(backtest.healthy?(99)).to be(true)
   end
 end
+
+RSpec.describe DraftTools::Backtest, "opponent modes and custom strategies" do
+  OPick = Struct.new(:overall_pick, :team_id, :player_id, :keeper)
+  OLine = Struct.new(:player_id, :value, :projected_points)
+
+  let(:eligibility) { {1 => %w[C], 2 => %w[C], 3 => %w[C], 4 => %w[D], 5 => %w[D], 6 => %w[D]} }
+  let(:board) do
+    [OLine.new(1, 50.0, 300.0), OLine.new(2, 40.0, 280.0), OLine.new(3, 10.0, 200.0),
+      OLine.new(4, 30.0, 150.0), OLine.new(5, 20.0, 140.0), OLine.new(6, 5.0, 100.0)]
+  end
+  let(:points) { {1 => 300, 2 => 280, 3 => 500, 4 => 150, 5 => 140, 6 => 160} }
+  let(:picks) { [OPick.new(1, 1, 1), OPick.new(2, 2, 3), OPick.new(3, 2, 4), OPick.new(4, 1, 2)] }
+
+  def build(**extra)
+    described_class.new(picks: picks, board: board, eligibility: eligibility, points: points,
+      starting_slots: {"C" => 1, "D" => 1}, flex: {}, **extra)
+  end
+
+  it "runs each opponent mode with every other team drafting that way" do
+    result = build.against_opponents(%i[real], %i[ours highest_drafted])
+    expect(result.keys).to eq(%i[ours highest_drafted])
+    # Team 1 really takes 1 then 2. Against opponents who use our board team 2 takes 2 at pick 2,
+    # so team 1's real second pick is gone and it falls back to the earliest drafted left (3).
+    expect(build.run({1 => :real, 2 => :ours}).fetch(1).map(&:player_id)).to eq([1, 3])
+    expect(result[:ours][:by_team][:real].keys).to eq([1, 2])
+  end
+
+  it "reports each draft position's total when everyone uses a strategy" do
+    result = build.everyone(:ours)
+    expect(result[:by_position].keys).to eq([1, 2])
+    expect(result[:by_position].values).to eq(result[:totals].values_at(*build.draft_order))
+    expect(result[:by_position].values.sum).to eq(result[:league])
+  end
+
+  it "takes the player a custom strategy names, with the state of the draft" do
+    seen = nil
+    custom = {tiers: ->(ctx) { seen ||= ctx; ctx.left.map(&:player_id).max }}
+    run = build(custom: custom).run(1 => :tiers)
+    expect(run.fetch(1).map(&:player_id)).to eq([6, 5])
+    expect(seen.open_slots).to match_array(%w[C D])
+    expect(seen.roster).to eq([])
+  end
+
+  it "falls back to the best overall when a custom strategy names no one or someone taken" do
+    custom = {lost: ->(_) { 99 }}
+    expect(build(custom: custom).run(1 => :lost).fetch(1).map(&:player_id)).to eq([1, 2])
+  end
+
+  it "refuses a custom name that is already built in" do
+    expect { build(custom: {ours: ->(_) {}}) }.to raise_error(ArgumentError, /already built in/)
+  end
+
+  it "accepts a custom strategy for a team and lists it" do
+    expect(build(custom: {tiers: ->(_) {}}).available_strategies).to include(:tiers)
+  end
+end

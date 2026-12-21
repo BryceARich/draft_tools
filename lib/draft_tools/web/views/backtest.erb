@@ -14,8 +14,30 @@
         <% end %>
       </tbody>
     </table>
-    <p class="note">If every team drafted this way instead:
-      <% report.everyone.each do |key, total| %><%= DraftTools::Web::BacktestReport::STRATEGIES.fetch(key).downcase %> <strong><%= format("%.1f", total) %></strong>; <% end %></p>
+    <h2>Against other rooms</h2>
+    <p class="lead">Each team tried alone while every other team drafts a different way. A strategy only counts as good if it also does well when the room drafts like it.</p>
+    <table class="picks">
+      <thead><tr><th scope="col">The other teams</th>
+        <% DraftTools::Web::BacktestReport::OPPONENT_STRATEGIES.each do |key| %><th scope="col" class="num"><%= DraftTools::Web::BacktestReport::STRATEGIES.fetch(key) %></th><% end %></tr></thead>
+      <tbody>
+        <% DraftTools::Web::BacktestReport::OPPONENT_MODES.each do |mode, label| %>
+          <tr><td><%= label %></td>
+            <% DraftTools::Web::BacktestReport::OPPONENT_STRATEGIES.each do |key| %><td class="num"><%= format("%.1f", report.opponents.fetch(mode)[:totals].fetch(key)) %></td><% end %></tr>
+        <% end %>
+      </tbody>
+    </table>
+    <h2>If every team drafted the same way</h2>
+    <p class="lead">All teams use one strategy, in the real draft order. The first column is the sum for the league; the rest show points by draft position, 1 being the team that picks first.</p>
+    <table class="picks">
+      <thead><tr><th scope="col">Strategy</th><th scope="col" class="num">League points</th>
+        <% report.everyone_detail.values.first[:by_position].each_key do |position| %><th scope="col" class="num"><%= position %></th><% end %></tr></thead>
+      <tbody>
+        <% report.everyone_detail.each do |key, detail| %>
+          <tr><td><%= DraftTools::Web::BacktestReport::STRATEGIES.fetch(key) %></td><td class="num"><%= format("%.1f", detail[:league]) %></td>
+            <% detail[:by_position].each_value do |points| %><td class="num"><%= format("%.1f", points) %></td><% end %></tr>
+        <% end %>
+      </tbody>
+    </table>
     <table class="picks">
       <thead><tr><th scope="col">Pick</th><th scope="col">Team</th><th scope="col">Taken</th><th scope="col">Best overall left</th><th scope="col">Best for each open slot</th></tr></thead>
       <tbody>
