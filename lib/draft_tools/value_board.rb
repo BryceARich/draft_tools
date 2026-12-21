@@ -80,9 +80,12 @@ module DraftTools
     # @!attribute [r] unconfirmed_role_seasons
     #   @return [Array<Integer>, nil] start years a goalie's role came from his share alone, with no
     #     NHL teammates to compare (no NHL match); +nil+ for anyone but a hockey goalie
+    # @!attribute [r] games_override
+    #   @return [Hash{Integer => GamesOverrides::Override}, nil] season => the maintainer's "full",
+    #     "partial (N games)" or "none" for it, already applied to +projected_points+ (ADR 0041); +nil+ if none
     Row = Struct.new(:player_id, :full_name, :projected_points, :position, :replacement_points, :value,
       :games_played, :goalie_roles, :missed_games, :flagged_seasons, :role_up_seasons, :unconfirmed_role_seasons,
-      keyword_init: true)
+      :games_override, keyword_init: true)
 
     # One NHL goalie's season, for reading goalie roles against teammates.
     #
@@ -379,7 +382,7 @@ module DraftTools
       Row.new(player_id: blended.player_id, full_name: blended.full_name,
         projected_points: blended.projected_points, position: pos, replacement_points: replacement.fetch(pos),
         value: blended.projected_points - replacement.fetch(pos), games_played: by_year,
-        missed_games: fields[:flagged_seasons].any?, **fields)
+        missed_games: fields[:flagged_seasons].any?, games_override: blended.overrides, **fields)
     end
 
     # Roles, flags, rises and unconfirmed seasons for one goalie.
