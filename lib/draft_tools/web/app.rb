@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "roda"
+require "uri"
 
 module DraftTools
   module Web
@@ -11,7 +12,9 @@ module DraftTools
     # - +/+ lists the leagues by game.
     # - +/leagues/:game/:league_id+ shows the selected league, with the switcher as a nav. Later pages
     #   nest under it and get the league already loaded.
-    # - +?season=+ on either picks an ESPN season ID instead of the current one ({Season.current}).
+    # - +/leagues/hockey/:league_id/draft-review+ reviews a season's draft (ADR 0022), opening on the
+    #   last completed season.
+    # - +?season=+ on any of them picks an ESPN season ID instead of the current one ({Season.current}).
     #
     # ESPN errors render as pages that never show a cookie, an error message or a stack trace.
     class App < Roda
@@ -39,13 +42,17 @@ module DraftTools
       # Builds an app that reads leagues from +source+.
       #
       # @param source [LeagueSource] where leagues come from ({DemoLeagueSource} for demo mode)
+      # @param reviews [ReviewSource, DemoReviewSource] where draft reviews come from; the live
+      #   {ReviewSource} by default
       # @param today [#call] returns today's Date, for the current season
       # @return [Class<App>] a Rack app
       # @example
-      #   run DraftTools::Web::App.build(source: DraftTools::Web::DemoLeagueSource.new)
-      def self.build(source:, today: -> { Date.today })
+      #   run DraftTools::Web::App.build(source: DraftTools::Web::DemoLeagueSource.new,
+      #     reviews: DraftTools::Web::DemoReviewSource.new)
+      def self.build(source:, reviews: ReviewSource.new, today: -> { Date.today })
         Class.new(self) do
           opts[:source] = source
+          opts[:reviews] = reviews
           opts[:today] = today
         end
       end
@@ -64,7 +71,7 @@ module DraftTools
           r.halt(not_found_page("There's no game called #{game_name}.")) unless game
 
           season = season_for(game)
-          league = read(game, season) { source.league(game, league_id, season: season) }
+          league = find_league(game, league_id, season)
           r.halt(not_found_page("Your account isn't in #{GAME_NAMES[game]} league #{league_id} " \
             "for season #{season}.")) unless league
 
@@ -72,6 +79,12 @@ module DraftTools
             r.get do
               view "league", locals: {game: game, season: season, league: league, sections: sections}
             end
+          end
+
+          r.get "draft-review" do
+            r.halt(not_found_page("The draft review is for hockey leagues for now.")) unless game == :hockey
+
+            review_page(game, league)
           end
         end
       end
@@ -100,7 +113,54 @@ module DraftTools
         season_param ? "#{path}?season=#{season_param}" : path
       end
 
+      # @param game [Symbol]
+      # @param season [Integer] ESPN's season ID
+      # @return [String] how people write the season: "2025-26" for hockey, "2026" for football
+      def season_label(game, season)
+        (game == :hockey) ? format("%d-%02d", season - 1, season % 100) : season.to_s
+      end
+
+      # @param game [Symbol]
+      # @param league [Hash]
+      # @param season [Integer, nil] ESPN's season ID; +nil+ for the page's default season
+      # @param mine [Boolean] only the user's picks
+      # @return [String] the draft review's path
+      def review_path(game, league, season: nil, mine: false)
+        query = {"season" => season, "team" => ("mine" if mine)}.compact
+        path = "/leagues/#{game}/#{league[:league_id]}/draft-review"
+        query.empty? ? path : "#{path}?#{URI.encode_www_form(query)}"
+      end
+
       private
+
+      def reviews
+        opts[:reviews]
+      end
+
+      # The league from the account's list for +season+. ESPN's list of an account's leagues may hold
+      # only the seasons it's in now, so a past season falls back to the current season's list.
+      def find_league(game, league_id, season)
+        league = read(game, season) { source.league(game, league_id, season: season) }
+        current = Season.current(game, opts[:today].call)
+        return league if league || season >= current
+
+        read(game, current) { source.league(game, league_id, season: current) }
+      end
+
+      # The draft review for the +?season=+ asked for, or the last completed season.
+      def review_page(game, league)
+        current = Season.current(game, opts[:today].call)
+        season = season_param || (current - 1)
+        season = current if season > current
+        mine = request.params["team"] == "mine"
+        review = read(game, season) do
+          reviews.review(game, league[:league_id], season: season, current: season == current)
+        rescue SportsIngest::NotFound
+          nil # the league has no draft that season: the page says so
+        end
+        view "draft_review", locals: {game: game, league: league, season: season, current: current,
+                                      review: review, mine: mine}
+      end
 
       def local_host?
         LOCAL_HOSTS.include?(request.host.to_s.downcase)

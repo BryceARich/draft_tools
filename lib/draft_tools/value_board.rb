@@ -238,6 +238,22 @@ module DraftTools
         exhausted: positions.reject { |pos| players.any? { !roster.key?(it.player_id) && eligibility[it.player_id].include?(pos) } })
     end
 
+    # One goalie's roles and flags by season, read the way {#build} reads them, for pages that look
+    # back at a season rather than build a board (the draft review, C2-11).
+    #
+    # @param player_id [Integer] ESPN's player ID
+    # @param games_by_year [Hash{Integer => Integer}] start year => games played, oldest first
+    # @param goalie_seasons [Array<GoalieSeason>] every NHL goalie's seasons ({.goalie_seasons}); without
+    #   them roles come from share alone
+    # @return [Hash{Symbol => Object}] +:goalie_roles+ (start year => role), +:flagged_seasons+,
+    #   +:role_up_seasons+ and +:unconfirmed_role_seasons+, as on {Row}
+    # @example
+    #   board.goalie_report(123, {2024 => 30, 2025 => 60})[:role_up_seasons] # => [2025]
+    def goalie_report(player_id, games_by_year, goalie_seasons: [])
+      @goalie_index = goalie_seasons.group_by(&:season)
+      goalie_fields(player_id, games_by_year.sort.to_h)
+    end
+
     private
 
     def game_of(value)

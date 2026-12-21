@@ -352,4 +352,17 @@ RSpec.describe DraftTools::ValueBoard do
     expect { described_class.new(hockey.merge(size: 0)) }.to raise_error(ArgumentError, /team/)
     expect { described_class.new(hockey.merge(roster_slots: {"BE" => 3})) }.to raise_error(ArgumentError, /starting/)
   end
+
+  describe "#goalie_report" do
+    it "reads one goalie's roles by season, the way #build does" do
+      report = described_class.new(hockey).goalie_report(7, {2025 => 60, 2024 => 15})
+      expect(report.values_at(:goalie_roles, :flagged_seasons, :role_up_seasons))
+        .to eq([{2024 => :backup, 2025 => :starter}, [], [2025]])
+    end
+
+    it "flags a season missed entirely" do
+      report = described_class.new(hockey).goalie_report(7, {2024 => 62, 2025 => 0})
+      expect(report[:flagged_seasons]).to eq([2025])
+    end
+  end
 end

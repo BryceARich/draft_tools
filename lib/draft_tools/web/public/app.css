@@ -26,3 +26,17 @@ h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
 .error { background: var(--err-bg); border: 1px solid #f0b4b4; border-radius: 6px; padding: 0.5rem 1rem; }
 code { background: #eef0f4; padding: 0 0.25rem; border-radius: 3px; }
 @media (max-width: 700px) { .with-nav { grid-template-columns: 1fr; } }
+.review { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 1.25rem; }
+.review a { color: var(--accent); }
+.seasons { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.5rem 0 1rem; }
+.seasons a[aria-current="page"] { font-weight: 600; color: var(--ink); text-decoration: none; }
+.note { background: var(--warn-bg); border-radius: 4px; padding: 0.25rem 0.5rem; }
+.picks { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.picks th, .picks td { text-align: left; padding: 0.3rem 0.5rem; border-top: 1px solid var(--line); vertical-align: top; }
+.picks .num { text-align: right; font-variant-numeric: tabular-nums; }
+.picks tr.mine td { background: #eaf1fb; }
+.owners { color: var(--muted); font-size: 0.8rem; }
+.tag { display: inline-block; border: 1px solid var(--line); border-radius: 3px; padding: 0 0.3rem; font-size: 0.75rem; margin-right: 0.25rem; }
+.tag.you { border-color: var(--accent); color: var(--accent); }
+.tag.flag { background: var(--warn-bg); border-color: #e8c766; }
+.tag.good { background: #e6f6ea; border-color: #7cc49a; color: #1e6b3a; }

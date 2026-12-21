@@ -35,7 +35,8 @@ RSpec.describe DraftTools::Web::App do
   end
   let(:source) { fake_source_class.new(leagues) }
   let(:today) { Date.new(2026, 12, 20) }
-  let(:app) { described_class.build(source: source, today: -> { today }).freeze.app }
+  let(:reviews) { DraftTools::Web::DemoReviewSource.new }
+  let(:app) { described_class.build(source: source, reviews: reviews, today: -> { today }).freeze.app }
   let(:config) { instance_double(SportsIngest::Configuration, espn_s2: "s2", espn_swid: "{swid}") }
 
   before { allow(SportsIngest).to receive(:configuration).and_return(config) }
@@ -183,6 +184,113 @@ RSpec.describe DraftTools::Web::App do
       get "/leagues/football/2001"
       expect(last_response.status).to eq(200)
       expect(page).to include("<h1>Demo Gridiron League</h1>", "Demo data")
+    end
+  end
+
+  describe "the draft review" do
+    let(:path) { "/leagues/hockey/11/draft-review" }
+
+    it "is linked from a hockey league's page, not a football one's" do
+      get "/leagues/hockey/11"
+      expect(page).to include('href="/leagues/hockey/11/draft-review"')
+      get "/leagues/football/21"
+      expect(page).not_to include("draft-review")
+    end
+
+    it "opens on the last completed season, every pick in draft order" do
+      get path
+      expect(last_response.status).to eq(200)
+      expect(page).to include("Draft review", "2025-26", "Scored under this league's 2025-26 rules")
+      expect(page.scan(%r{<tr( class="mine")?>}).size).to eq(32) # the header row and 31 picks
+      expect(page).to include("Keeper", "Missed time", "Role up", "ESPN player #9999")
+    end
+
+    it "links one click to the current season and the three before it, and earlier and later" do
+      get path
+      %w[2024 2025 2026 2027].each { |season| expect(page).to include("#{path}?season=#{season}") }
+      expect(page).to include("2026-27 (current)", 'rel="prev"', 'rel="next"')
+      expect(page).to include(%(href="#{path}?season=2026" aria-current="page"))
+    end
+
+    it "shows the current season as in progress, with nobody flagged and no later link" do
+      get path, season: "2027"
+      expect(page).to include("Season in progress: points to date")
+      expect(page).not_to include("Missed time", 'rel="next"')
+    end
+
+    it "treats a season after the current one as the current one" do
+      get path, season: "2030"
+      expect(page).to include("Season in progress")
+    end
+
+    it "says so for a season the league has no draft for" do
+      get path, season: "2023"
+      expect(last_response.status).to eq(200)
+      expect(page).to include("No history for this season")
+      expect(page).to include('<strong aria-current="page">2022-23</strong>')
+    end
+
+    it "marks the user's picks and filters to them, keeping the season" do
+      get path
+      expect(page).to include('class="mine"', "You", "#{path}?season=2026&amp;team=mine")
+      get path, season: "2026", team: "mine"
+      expect(page.scan('<tr class="mine">').size).to eq(page.scan(%r{<tr( class="mine")?>}).size - 1)
+      expect(page).to include("#{path}?season=2025&amp;team=mine")
+    end
+
+    it "says when the user's team isn't in the league that season" do
+      review = DraftTools::DraftReview.new(draft: SportsIngest::ESPN::Read::Draft.new(season: 2026, drafted: true,
+        in_progress: false, picks: []), teams: [], seasons: [])
+      allow(reviews).to receive(:review).and_return(review)
+      get path
+      expect(page).to include("Your team wasn't found")
+    end
+
+    it "says when the draft hasn't happened" do
+      review = DraftTools::DraftReview.new(draft: SportsIngest::ESPN::Read::Draft.new(season: 2027, drafted: false,
+        in_progress: false, picks: []), teams: [], seasons: [])
+      allow(reviews).to receive(:review).and_return(review)
+      get path, season: "2027"
+      expect(page).to include("draft hasn't been completed")
+    end
+
+    it "escapes team and player names" do
+      review = DraftTools::DraftReview.new(
+        draft: SportsIngest::ESPN::Read::Draft.new(season: 2026, drafted: true, in_progress: false, picks: [
+          SportsIngest::ESPN::Read::DraftPick.new(overall_pick: 1, round: 1, round_pick: 1, team_id: 1, player_id: 1,
+            keeper: false)
+        ]),
+        teams: [{id: 1, name: "<b>Team</b>", owners: ["<i>A</i>"]}], seasons: [],
+        players: {1 => {name: "<script>x</script>", position: "C"}}
+      )
+      allow(reviews).to receive(:review).and_return(review)
+      get path
+      expect(page).to include("&lt;b&gt;Team&lt;/b&gt;", "&lt;script&gt;x&lt;/script&gt;")
+      expect(page).not_to include("<script>x", "<b>Team")
+    end
+
+    it "renders an ESPN auth error as a 401 page" do
+      allow(reviews).to receive(:review).and_raise(SportsIngest::AuthError.new("rejected", source: :espn))
+      get path
+      expect(last_response.status).to eq(401)
+    end
+
+    it "is a 404 page for a football league" do
+      get "/leagues/football/21/draft-review"
+      expect(last_response.status).to eq(404)
+      expect(page).to include("for hockey leagues for now")
+    end
+
+    it "finds a league the account's list has only for the current season" do
+      past_only = fake_source_class.new(leagues)
+      allow(past_only).to receive(:leagues).and_wrap_original do |original, game, season:|
+        (season == 2026) ? [] : original.call(game, season: season)
+      end
+      app = described_class.build(source: past_only, reviews: reviews, today: -> { today }).freeze.app
+      session = Rack::Test::Session.new(app, "127.0.0.1")
+      session.get(path, season: "2026")
+      expect(session.last_response.status).to eq(200)
+      expect(session.last_response.body).to include("Scored under this league's 2025-26 rules")
     end
   end
 
