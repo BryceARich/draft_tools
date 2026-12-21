@@ -39,16 +39,21 @@ The maintainer offered three explanations to test:
 All numbers are from the 10 league-seasons above. Goalie role is the share of a team's games a goalie
 played: starter at 60% or more, shared from 35%, backup below ([ADR 0005](0005-value-over-replacement.md)).
 
-**The roster limit is not enforced (explanation 2 is right, and it is a bug).** `Backtest` never
-receives the league's `position_limits`. `:ours` fills open starting slots, then falls back to the
+**The roster limit was not enforced (explanation 2 is right, and it was a bug).** `Backtest` never
+received the league's `position_limits`. `:ours` fills open starting slots, then falls back to the
 best value overall, which ignores the 4-goalie limit; `pick_views` does the same. The board itself
-([`ValueBoard`](../../lib/draft_tools/value_board.rb)) does take the limit. With the limit enforced on
-the replay's own roster (counting keepers, by a player's first eligible position):
+([`ValueBoard`](../../lib/draft_tools/value_board.rb)) does take the limit. PR 53 added it to the
+backtest and PR 54 fixed it so ESPN's bench, reserve and flex entries in a player's eligibility don't
+count as unlimited positions. Every number below is from the backtest with both in:
 
 | | Goalies a team | Goalie share, round 19+ | Rounds 11-22, points per pick |
 |---|---|---|---|
-| Today | 4.8 | 53% | 167 |
-| Limit enforced | 3.6 | 23% | 168 |
+| Before PR 53 | 4.8 | 53% | 167 |
+| With the limit enforced | 3.6 | 23% | 168 |
+
+(A *keeper* here is a pick ESPN flags `keeper` in a draft: a player kept from last season, placed on
+his team before the draft. None of the maintainer's leagues has one in any of the seasons tested, so
+keepers changed none of these numbers; the limit code counts them for leagues that do.)
 
 So the cap explains the excess goalies, but only about a twentieth of the late-round gap: the real
 deficit is not goalie overdrafting.
@@ -67,7 +72,7 @@ assumes in the smallest leagues; in the 10-team ones they run out. His goalies, 
 346, 310, 245 and 190; the room's score 315, 239, 157 and 141. His third and fourth goalies are
 mostly starters or leading tandem goalies drafted around pick 65 to 90, where the board's late goalies
 average 185 against his 271. Requiring a clear starter last season for any goalie the board takes
-(with the limit enforced) improves rounds 11-22 by +0.8 to +4.3 points a pick and cuts goalies a team
+(with the limit enforced) improves rounds 11-22 by +0.8 to +4.5 points a pick and cuts goalies a team
 to about 3.3, but leaves most of the gap.
 
 **Depth forwards beat depth defensemen (explanation 3 is supported, and it is not enough).** Players
@@ -87,13 +92,12 @@ count, so a bench player's season mostly doesn't.
 
 Proposed, for the maintainer to approve before any code:
 
-1. **Enforce position limits in the backtest and pick suggestions** (approved by the maintainer in the
-   thread; built in a separate PR, PR 53). `Backtest` takes
+1. **Enforce position limits in the backtest and pick suggestions. Done:** PR 53, with PR 54 for
+   ESPN's bench and flex entries (approved by the maintainer in the thread). `Backtest` takes
    `position_limits:` (from the league's settings, as `ValueBoard` does) and every non-real strategy,
    the fallbacks and `pick_views`' `best_by_slot` skip a player whose position is at its limit on that
-   team's roster, keepers included. Custom strategies see the limit in their `Context`. This is a bug
-   fix and is small; it can be built first and on its own. It changes the late-round goalie numbers
-   above, so the backtest's reported totals move.
+   team's roster, keepers included. Strategies added later (PR 47's tiers, PR 48's custom ones) must
+   apply the same check. The numbers above already include it.
 2. **Value a goalie by role, not by his points alone.** Expected points get weighted by last season's
    role: a clear starter at full value, a shared goalie at the shared role's share of games, a backup
    at the backup's, from the role's games share ([ADR 0045](0045-shrink-predictions-per-position.md)
@@ -133,7 +137,7 @@ Proposed, for the maintainer to approve before any code:
 
 ## Consequences
 
-- The reported backtest numbers (and the 4.8 goalies in PR 48's findings) change once item 1 lands;
-  PR 47 and PR 48 stay as they are until then.
+- The backtest's reported numbers moved when item 1 landed (4.8 goalies a team became 3.6); PR 47's and
+  PR 48's findings predate it and need a re-run after they rebase on main.
 - Items 2 to 4 are board changes and need a held-out check before they ship; this ADR changes no code.
 - Tickets for the other items come once the maintainer approves.
