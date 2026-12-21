@@ -177,17 +177,18 @@ module DraftTools
                                       review: review, mine: mine}
       end
 
-      # The backtest for the +?season+ asked for, or the last completed season (ADR 0024). Only demo
-      # mode has one for now: reading a real league's board needs the ESPN wiring still to come.
+      # The backtest for the +?season+ asked for, or the last completed season (ADR 0024).
       def backtest_page(game, league)
         current = Season.current(game, opts[:today].call)
         season = [season_param || (current - 1), current].min
-        reviews.respond_to?(:backtest) || request.halt(not_found_page("The backtest on your own leagues isn't built " \
-          "yet; it works in demo mode (bin/server --demo)."))
         report = read(game, season) do
           reviews.backtest(game, league[:league_id], season: season)
         rescue SportsIngest::NotFound
           nil
+        rescue ScoringRules::UnsupportedFormat
+          request.halt(unsupported_format_page)
+        rescue ValueBoard::PoolTooSmall
+          request.halt(not_found_page("ESPN's player list for that season is incomplete, so the board can't be built."))
         end
         view "backtest", locals: {game: game, league: league, season: season, report: report}
       end

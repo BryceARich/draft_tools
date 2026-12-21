@@ -348,13 +348,4 @@ RSpec.describe DraftTools::Web::App, "backtest page" do
     get "/leagues/hockey/#{league_id}/backtest?season=2020"
     expect(last_response.body).to include("No history for this season")
   end
-
-  context "on your own leagues" do
-    let(:reviews) { Class.new { def demo? = false }.new }
-
-    it "explains that it isn't wired yet" do
-      get "/leagues/hockey/#{league_id}/backtest"
-      expect(last_response.body).to include("isn&#39;t built yet").or include("isn't built yet")
-    end
-  end
 end

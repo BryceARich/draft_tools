@@ -110,3 +110,56 @@ RSpec.describe DraftTools::Web::ReviewSource do
     expect(source.demo?).to be(false)
   end
 end
+
+RSpec.describe DraftTools::Web::ReviewSource, "#backtest" do
+  let(:read) { SportsIngest::ESPN::Read }
+  let(:client) { instance_double(read::Client) }
+  let(:drafts) { instance_double(read::Drafts) }
+  let(:settings_reader) { instance_double(read::LeagueSettings) }
+  let(:pool) { instance_double(read::PlayerPool) }
+  let(:source) { described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { nil }) }
+
+  # An invented one-slot league of two teams. Players 1-3 are centres; the board likes 1 > 2 > 3 from
+  # the projections, and in 2025-26 player 3 turned out best.
+  let(:settings) do
+    {game: "fhl", season: 2026, size: 2, scoring: {13 => 2.0}, roster_slots: {"C" => 1},
+     teams: [{id: 1, name: "One", owners: ["A"]}, {id: 2, name: "Two", owners: ["B"]}]}
+  end
+  let(:picks) do
+    [read::DraftPick.new(overall_pick: 1, round: 1, round_pick: 1, team_id: 1, player_id: 2, keeper: false),
+      read::DraftPick.new(overall_pick: 2, round: 1, round_pick: 2, team_id: 2, player_id: 3, keeper: false)]
+  end
+
+  def line(id, season, goals)
+    read::PlayerStats.new(player_id: id, full_name: "Invented #{id}", pro_team_id: 1, default_position_id: 1,
+      game: :hockey, season: season, stats: {"13" => goals, "30" => 70}, eligible_slots: ["C"])
+  end
+
+  before do
+    allow(read::Drafts).to receive(:new).with(client: client).and_return(drafts)
+    allow(read::LeagueSettings).to receive(:new).with(client: client).and_return(settings_reader)
+    allow(drafts).to receive(:history).with(55, season: 2026)
+      .and_return(read::Draft.new(season: 2026, drafted: true, in_progress: false, picks: picks))
+    allow(settings_reader).to receive(:fetch).with(55, season: 2026).and_return(settings)
+    allow(pool).to receive(:projected_stats).with(seasons: [2025]).and_return([line(1, 2025, 40), line(2, 2025, 30), line(3, 2025, 10)])
+    allow(pool).to receive(:actual_stats).with(seasons: [2025]).and_return([line(1, 2025, 20), line(2, 2025, 25), line(3, 2025, 45)])
+    allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_return([line(1, 2024, 38), line(2, 2024, 28), line(3, 2024, 8)])
+    allow(pool).to receive(:actual_stats).with(seasons: [2023]).and_raise(SportsIngest::NotFound.new("none", source: :espn))
+    allow(pool).to receive(:actual_stats).with(seasons: [2022]).and_raise(SportsIngest::NotFound.new("none", source: :espn))
+  end
+
+  it "builds the board from before the season and scores the real draft by that season's points" do
+    report = source.backtest(:hockey, 55, season: 2026)
+    first = report.views.first
+    expect(first.best_overall).to eq(1) # the board's best, from the projection and history
+    expect(first.points[:taken]).to eq(50.0) # player 2 scored 25 goals at 2 points
+    expect(report.summary[:totals][:real]).to eq(50.0 + 90.0)
+    expect(report.team(1)).to eq("One")
+    expect(report.name(3)).to eq("Invented 3")
+  end
+
+  it "refuses a league that isn't scored by points" do
+    allow(settings_reader).to receive(:fetch).and_return(settings.merge(scoring_type: "H2H_CATEGORY"))
+    expect { source.backtest(:hockey, 55, season: 2026) }.to raise_error(DraftTools::ScoringRules::UnsupportedFormat)
+  end
+end
