@@ -68,10 +68,12 @@ module DraftTools
     # @param history [Array<RescoreHistory::Season>] past seasons, scored; seasons that aren't
     #   weighted, or aren't before +season+, are ignored
     # @param season [Integer] the season being projected (start year)
-    # @return [Array<Blended>] one per player with at least one weighted component, best first
+    # @return [Array<Blended>] one per player with at least one weighted component, best first.
+    #   Nothing dated after +season+ is used: projections for other seasons are dropped, and so is
+    #   history from +season+ or later, so a backtest board can't see the results it is tested against.
     def blend(projected:, history:, season:)
       by_player = Hash.new { |hash, id| hash[id] = {name: nil, points: {}, sources: {}} }
-      projected.each { |s| add(by_player, s, :projection, :espn) }
+      projected.each { |s| add(by_player, s, :projection, :espn) if s.season == season }
       history.each do |s|
         back = season - s.season
         add(by_player, s, back, s.source) if back.positive? && weights.fetch(back, 0).positive?

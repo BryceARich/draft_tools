@@ -366,3 +366,21 @@ RSpec.describe DraftTools::ValueBoard do
     end
   end
 end
+
+RSpec.describe DraftTools::ValueBoard, "inputs" do
+  def blended(components)
+    DraftTools::ProjectionBlend::Blended.new(player_id: 1, full_name: "P1", season: 2025, projected_points: 100.0,
+      components: components, weights: {}, sources: {})
+  end
+
+  it "shows the seasons and projection a board used" do
+    settings = {game: "fhl", size: 1, roster_slots: {"C" => 1}}
+    result = described_class.new(settings).build([blended(projection: 100.0, 1 => 90.0, 3 => 80.0)],
+      eligibility: {1 => %w[C]})
+    expect(result.inputs.to_h).to eq(season: 2025, history_seasons: [2022, 2024], projection: true)
+  end
+
+  it "says when no projection was used" do
+    expect(described_class.inputs([blended(1 => 90.0)]).projection).to be(false)
+  end
+end

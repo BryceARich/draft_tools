@@ -83,3 +83,22 @@ RSpec.describe DraftTools::ProjectionBlend do
     end
   end
 end
+
+RSpec.describe DraftTools::ProjectionBlend, "backtest seasons" do
+  let(:rules) { DraftTools::ScoringRules.new(game: :hockey, scoring: {"G" => 3}) }
+
+  def season(id, year, points)
+    DraftTools::RescoreHistory::Season.new(player_id: id, full_name: "P#{id}", season: year, points: points,
+      by_stat: {}, source: :espn)
+  end
+
+  it "uses nothing dated after the season: later projections and seasons are dropped" do
+    rows = described_class.new(rules, weights: {projection: 0.5, 1 => 0.3, 2 => 0.2}).blend(
+      projected: [season(1, 2025, 300.0), season(1, 2026, 9_999.0), season(2, 2026, 9_999.0)],
+      history: [season(1, 2024, 200.0), season(1, 2023, 100.0), season(1, 2025, 5_000.0), season(1, 2026, 5_000.0)],
+      season: 2025
+    )
+    expect(rows.map(&:player_id)).to eq([1])
+    expect(rows.first.components).to eq(projection: 300.0, 1 => 200.0, 2 => 100.0)
+  end
+end
