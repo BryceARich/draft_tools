@@ -1,6 +1,6 @@
 # 0045. Shrink the board's predictions per position
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-21
 - **Issue:** #45
 
@@ -32,7 +32,7 @@ Findings the decision rests on:
   50/30/15/5 on a held-out season, whereas the default with one slope and intercept per position
   did on error for D and G and tied for F.
 
-## Decision (proposed)
+## Decision
 
 - **Calibrate each position's blended points** as `calibrated = intercept + slope * blended`,
   before value over replacement is computed. Defaults come from the fit above and are constants in
@@ -67,3 +67,23 @@ Findings the decision rests on:
   and leagues are available, and the backtest is the check.
 - Scoring rules differ between leagues, so the fit is on rescored points but the constants are
   not league-specific; re-fitting per league is left for later.
+
+## Result (held-out season, 2026-12-21)
+
+Fit on two seasons, tested on the third, top 300 forwards, 150 defensemen and 60 goalies a league-season:
+
+| Position | Mean miss, raw to calibrated | Typical miss, raw to calibrated |
+|---|---|---|
+| Forwards | +12.6 to +0.6 | 40.7 to 40.1 |
+| Defense | +11.0 to +0.1 | 30.7 to 29.2 |
+| Goalies | +23.7 to +2.6 | 70.9 to 65.7 |
+
+Constants kept (calibrated = intercept + slope x blended): forwards -1.2 and 0.93, defense +5.1 and
+0.86, goalies +33.8 and 0.70. Calibration by last season's role did **not** beat one goalie line
+(typical miss 66.9 against 65.7), so the single goalie calibration stays. Healthy players are
+under-predicted by design (an expected-injury discount), so the backtest shows totals both ways.
+
+On the two real leagues the replayed board's league total moved from 37,326 to 40,291 in one and from
+18,510 to 18,320 in the other, against 44,453 and 18,561 for the actual picks. The constants were fitted on
+these seasons, so this is not independent evidence, and the board still does not beat the actual
+picks. What else drives that gap is the next thing to look at.

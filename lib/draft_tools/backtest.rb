@@ -23,6 +23,12 @@ module DraftTools
     # The strategies a team can use.
     STRATEGIES = %i[real ours best_overall highest_drafted].freeze
 
+    # The share of a full season a player must play to count as healthy in the +healthy+ totals (ADR 0045).
+    HEALTHY_SHARE = 0.8
+
+    # A goalie's full season is this share of his team's games (a starter's, {ValueBoard::GOALIE_ROLES}).
+    GOALIE_STARTER_SHARE = ValueBoard::GOALIE_ROLES.fetch(:starter)
+
     # One pick in a replay.
     #
     # @!attribute [r] overall_pick
@@ -60,7 +66,14 @@ module DraftTools
     # @param starting_slots [Hash{String => Integer}] slot => count per team, without bench or IR
     # @param flex [Hash{String => Array<String>}] slots that take more than one position
     #   (+ValueBoard::FLEX_SLOTS+ for the game), so a position is filled before a flex slot
-    def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey))
+    # @param games [Hash{Integer => Numeric}] ESPN player ID => games played that season, for the
+    #   +healthy+ totals; a player missing here counts as healthy
+    # @param season_games [Integer, nil] games per team that season; with +games+, a skater who played
+    #   under {HEALTHY_SHARE} of it missed time, a goalie under {HEALTHY_SHARE} of {GOALIE_STARTER_SHARE} of it
+    def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
+      games: {}, season_games: nil)
+      @games = games
+      @season_games = season_games
       @picks = picks.sort_by(&:overall_pick)
       @board = board
       @value = board.to_h { [it.player_id, it.value] }
@@ -106,8 +119,22 @@ module DraftTools
     #
     # @param choices [Array<Choice>]
     # @return [Float]
-    def total(choices)
-      choices.reject(&:keeper).sum(&:points)
+    def total(choices, healthy: false)
+      choices = choices.reject(&:keeper)
+      choices = choices.select { healthy?(it.player_id) } if healthy
+      choices.sum(&:points)
+    end
+
+    # Whether a player played enough of the season to count as healthy; true when games aren't known.
+    #
+    # @param player_id [Integer]
+    # @return [Boolean]
+    def healthy?(player_id)
+      played = @games[player_id]
+      return true unless played && @season_games
+
+      full = @season_games * (Array(@eligibility[player_id]).include?("G") ? GOALIE_STARTER_SHARE : 1)
+      played >= HEALTHY_SHARE * full
     end
 
     # Each strategy tried on one team at a time, against the other teams' behaviour, added up across
@@ -115,10 +142,11 @@ module DraftTools
     #
     # @param strategies [Array<Symbol>] to compare, such as +%i[real ours highest_drafted]+
     # @param opponents [Symbol] what every other team does: +:real+, or any strategy
+    # @param healthy [Boolean] leave out players who missed time ({#healthy?})
     # @return [Hash] +:totals+ strategy => league total, +:by_team+ strategy => team ID => total
-    def league_summary(strategies, opponents: :real)
+    def league_summary(strategies, opponents: :real, healthy: false)
       by_team = strategies.to_h do |strategy|
-        [strategy, team_ids.to_h { |id| [id, total(run(team_ids.to_h { [it, opponents] }.merge(id => strategy)).fetch(id, []))] }]
+        [strategy, team_ids.to_h { |id| [id, total(run(team_ids.to_h { [it, opponents] }.merge(id => strategy)).fetch(id, []), healthy: healthy)] }]
       end
       {totals: by_team.transform_values { it.values.sum }, by_team: by_team}
     end

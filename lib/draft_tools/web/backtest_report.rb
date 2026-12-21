@@ -32,6 +32,11 @@ module DraftTools
         @summary ||= @backtest.league_summary(STRATEGIES.keys)
       end
 
+      # @return [Hash] as {#summary}, leaving out players who missed time (under 80% of a full season)
+      def healthy_summary
+        @healthy_summary ||= @backtest.league_summary(STRATEGIES.keys, healthy: true)
+      end
+
       # @return [Hash{Symbol => Float}] league total when every team uses the strategy ({Backtest#everyone})
       def everyone
         @everyone ||= %i[ours best_overall highest_drafted].to_h { [it, @backtest.everyone(it)[:league]] }
