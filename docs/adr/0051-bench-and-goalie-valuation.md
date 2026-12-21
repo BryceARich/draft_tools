@@ -22,6 +22,10 @@ the 10 league-seasons are shown here; no league or player data is in this ADR. C
 ([ADR 0045](0045-shrink-predictions-per-position.md)) and tiers (ADR 0026 in
 PR 47, not yet beating the board) are context; this ADR changes neither.
 
+The maintainer's drafting shape: as many goalies as the limit allows, the fewest defensemen the
+starting slots need, and every utility and bench spot a forward unless a defenseman outperforms all
+the remaining forwards.
+
 The maintainer offered three explanations to test:
 
 1. With 32 NHL teams and 6-12 fantasy owners there are few clear starters, so he drafts his goalies
@@ -83,7 +87,8 @@ count, so a bench player's season mostly doesn't.
 
 Proposed, for the maintainer to approve before any code:
 
-1. **Enforce position limits in the backtest and pick suggestions.** `Backtest` takes
+1. **Enforce position limits in the backtest and pick suggestions** (approved by the maintainer in the
+   thread; built in a separate PR, PR 53). `Backtest` takes
    `position_limits:` (from the league's settings, as `ValueBoard` does) and every non-real strategy,
    the fallbacks and `pick_views`' `best_by_slot` skip a player whose position is at its limit on that
    team's roster, keepers included. Custom strategies see the limit in their `Context`. This is a bug
@@ -95,18 +100,24 @@ Proposed, for the maintainer to approve before any code:
    already calibrates goalies by role). Past the goalie starting slots a goalie is bench insurance: he
    is taken only if he was a clear starter last season, never beyond the roster limit, and the board
    stops at 3 unless a clear starter is still there late.
-3. **Value the bench by position, from the league's rules.** A bench slot's value is the expected
+3. **Draft the maintainer's shape.** Fill the goalie slots first, up to the limit only for clear
+   starters; take the defensemen the starting slots need and no more; every utility and bench spot is
+   a forward unless a defenseman's expected points beat every forward still on the board.
+   Today's board does not do this on purpose: its bench pass counts bench slots for any position up to
+   its cap, and the backtest's `:ours` fills open starting slots then takes the best value of anyone,
+   so it drafted 5.3 defensemen a team to the maintainer's 5.0 (about 0.3 on the bench).
+4. **Value the bench by position, from the league's rules.** A bench slot's value is the expected
    points of the best depth player at that position above replacement, computed from the scoring
    rules and the season's data, not a fixed rule that forwards win. Under this league's current
    settings that favors forwards; if the rules change, the valuation follows. Bench caps by position
    come from the limits (item 1) and, for defensemen, from the number of bench slots rather than a
    cap multiple.
-4. **Judge the change by lineup points, not points per pick.** The backtest also reports each team's
+5. **Judge the change by lineup points, not points per pick.** The backtest also reports each team's
    best lineup from its picks under the league's slots, so a bench player counts only as much as he
    fills in.
-5. **Acceptance.** On the same 10 league-seasons, with the weights fitted on some seasons and checked
+6. **Acceptance.** On the same 10 league-seasons, with the weights fitted on some seasons and checked
    on the others as ADR 0045 does: no loss in rounds 1-10, and a narrower rounds 11-22 gap, and a higher
-   lineup total than today's board. If the held-out check fails, items 2 and 3 are not kept; item 1
+   lineup total than today's board. If the held-out check fails, items 2 to 4 are not kept; item 1
    stands regardless.
 
 ## Alternatives considered
@@ -124,5 +135,5 @@ Proposed, for the maintainer to approve before any code:
 
 - The reported backtest numbers (and the 4.8 goalies in PR 48's findings) change once item 1 lands;
   PR 47 and PR 48 stay as they are until then.
-- Items 2 and 3 are board changes and need a held-out check before they ship; this ADR changes no code.
-- Tickets for items 1 and 4 come once the maintainer approves.
+- Items 2 to 4 are board changes and need a held-out check before they ship; this ADR changes no code.
+- Tickets for the other items come once the maintainer approves.
