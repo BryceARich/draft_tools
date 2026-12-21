@@ -100,7 +100,7 @@ RSpec.describe DraftTools::Backtest do
 
     it "applies to the +:best_overall+ and +:highest_drafted+ strategies too" do
       expect(players(limited.run(1 => :best_overall), 1)).to eq([1, 5])
-      expect(players(limited.run(1 => :highest_drafted), 1)).to eq([1, 4]).or eq([1, 5])
+      expect(players(limited.run(1 => :highest_drafted), 1)).to eq([1]) # only the full centre was left to take
     end
 
     it "counts keepers toward the limit" do
