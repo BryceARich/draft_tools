@@ -83,14 +83,17 @@ module DraftTools
     #
     # @param strategies [Hash{Integer => Symbol}, Symbol] team ID => strategy, or one for every team;
     #   a team not named takes +:real+
-    # @return [Hash{Integer => Array<Choice>}] team ID => its picks in order
+    # @return [Hash{Integer => Array<Choice>}] team ID => its picks in order; a pick is skipped if nobody
+    #   is left to take
     # @raise [ArgumentError] for an unknown strategy
     def run(strategies)
-      taken = {}
+      taken = kept
       rosters = Hash.new { |hash, id| hash[id] = [] }
       out = Hash.new { |hash, id| hash[id] = [] }
       @picks.each do |pick|
         id = pick.keeper ? pick.player_id : choose(strategy_for(strategies, pick.team_id), pick, taken, rosters)
+        next unless id # nobody left to take
+
         taken[id] = true
         rosters[pick.team_id] << id
         out[pick.team_id] << Choice.new(overall_pick: pick.overall_pick, team_id: pick.team_id, player_id: id,
@@ -133,7 +136,7 @@ module DraftTools
     #
     # @return [Array<PickView>] keepers left out
     def pick_views
-      taken = {}
+      taken = kept
       rosters = Hash.new { |hash, id| hash[id] = [] }
       @picks.filter_map do |pick|
         view = view_of(pick, taken, rosters) unless pick.keeper
@@ -144,6 +147,11 @@ module DraftTools
     end
 
     private
+
+    # Kept players are on their teams from the start, so no replay can take them early.
+    def kept
+      @picks.select(&:keeper).to_h { [it.player_id, true] }
+    end
 
     def strategy_for(strategies, team_id)
       strategy = strategies.is_a?(Symbol) ? strategies : strategies.fetch(team_id, :real)

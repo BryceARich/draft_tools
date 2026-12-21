@@ -91,3 +91,25 @@ RSpec.describe DraftTools::Backtest do
     expect { backtest.run(:magic) }.to raise_error(ArgumentError)
   end
 end
+
+RSpec.describe DraftTools::Backtest, "keepers and small pools" do
+  Pick2 = Struct.new(:overall_pick, :team_id, :player_id, :keeper)
+  Line2 = Struct.new(:player_id, :value, :projected_points)
+
+  let(:board) { [Line2.new(1, 50.0, 300.0), Line2.new(2, 40.0, 280.0)] }
+
+  def backtest(picks)
+    described_class.new(picks: picks, board: board, eligibility: {1 => %w[C], 2 => %w[C]}, points: {1 => 10, 2 => 5},
+      starting_slots: {"C" => 1}, flex: {})
+  end
+
+  it "never lets a replay take a player kept later in the draft" do
+    run = backtest([Pick2.new(1, 1, 2), Pick2.new(2, 2, 1, true)]).run(:ours)
+        expect(run.fetch(1).map(&:player_id)).to eq([2])
+  end
+
+  it "skips a pick when nobody is left" do
+    run = backtest([Pick2.new(1, 1, 1), Pick2.new(2, 2, 2), Pick2.new(3, 1, 2)]).run(:highest_drafted)
+    expect(run.fetch(1).map(&:player_id)).to eq([1])
+  end
+end
