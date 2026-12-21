@@ -37,7 +37,10 @@ module DraftTools
     # @!attribute [r] sources
     #   @return [Hash{Symbol, Integer => Symbol}] where each historical component's stats came from
     #     (+:nhl+ or +:espn+, see {RescoreHistory::Season#source}); the projection is always +:espn+
-    Blended = Struct.new(:player_id, :full_name, :season, :projected_points, :components, :weights, :sources,
+    # @!attribute [r] overrides
+    #   @return [Hash{Integer => GamesOverrides::Override}, nil] season => the maintainer's choice for a
+    #     season of this player's history that was rescaled or dropped (ADR 0041); +nil+ if none
+    Blended = Struct.new(:player_id, :full_name, :season, :projected_points, :components, :weights, :sources, :overrides,
       keyword_init: true)
 
     # @return [ScoringRules]
@@ -68,17 +71,20 @@ module DraftTools
     # @param history [Array<RescoreHistory::Season>] past seasons, scored; seasons that aren't
     #   weighted, or aren't before +season+, are ignored
     # @param season [Integer] the season being projected (start year)
+    # @param overrides [GamesOverrides, nil] the maintainer's expected games for injured seasons
     # @return [Array<Blended>] one per player with at least one weighted component, best first.
     #   Nothing dated after +season+ is used: projections for other seasons are dropped, and so is
     #   history from +season+ or later, so a backtest board can't see the results it is tested against.
-    def blend(projected:, history:, season:)
+    def blend(projected:, history:, season:, overrides: nil)
+      used = {}
+      history, used = overrides.apply(history, season_games: ->(year) { SeasonGames.for(rules.game, year) }) if overrides
       by_player = Hash.new { |hash, id| hash[id] = {name: nil, points: {}, sources: {}} }
       projected.each { |s| add(by_player, s, :projection, :espn) if s.season == season }
       history.each do |s|
         back = season - s.season
         add(by_player, s, back, s.source) if back.positive? && weights.fetch(back, 0).positive?
       end
-      rows = by_player.map { |id, data| row(id, data, season) }.compact
+      rows = by_player.map { |id, data| row(id, data, season, used[id]) }.compact
       rows.sort_by { |blended| -blended.projected_points }
     end
 
@@ -90,10 +96,11 @@ module DraftTools
     # @param season [Integer, nil] start year to project; the pool's current season by default
     # @param nhl [SportsIngest::NHL::SeasonStats, nil] hockey: canonical season tables
     # @param player_map [SportsIngest::ESPN::PlayerMap, nil] hockey: required with +nhl+
+    # @param overrides [GamesOverrides, nil] see {#blend}
     # @return [Array<Blended>] see {#blend}
     # @raise [ArgumentError] as {RescoreHistory#from_pool} does
     # @raise [SportsIngest::ESPN::Read::NotFound] if ESPN keeps no data for a season
-    def from_pool(pool, season: nil, nhl: nil, player_map: nil)
+    def from_pool(pool, season: nil, nhl: nil, player_map: nil, overrides: nil)
       season ||= pool.current_season
       history_tool = RescoreHistory.new(rules)
       projected = weights.fetch(:projection, 0).positive? ? history_tool.rescore(pool.projected_stats(seasons: [season])) : []
@@ -102,7 +109,7 @@ module DraftTools
       else
         []
       end
-      blend(projected: projected, history: history, season: season)
+      blend(projected: projected, history: history, season: season, overrides: overrides)
     end
 
     private
@@ -129,7 +136,7 @@ module DraftTools
       data[:sources][key] = source
     end
 
-    def row(id, data, season)
+    def row(id, data, season, overrides)
       used = data[:points].select { |key, _| weights.fetch(key, 0).positive? }
       return nil if used.empty?
 
@@ -137,7 +144,8 @@ module DraftTools
       shares = used.keys.to_h { [it, weights.fetch(it) / total] }
       Blended.new(player_id: id, full_name: data[:name], season: season,
         projected_points: used.sum { |key, points| points * shares.fetch(key) },
-        components: used, weights: shares, sources: data[:sources].slice(*used.keys))
+        components: used, weights: shares, sources: data[:sources].slice(*used.keys),
+        overrides: (overrides unless overrides.nil? || overrides.empty?))
     end
   end
 end

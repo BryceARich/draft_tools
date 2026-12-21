@@ -1,6 +1,6 @@
 # 0041. Let the maintainer set expected games for a player injured last season
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-21
 - **Issue:** #41
 
@@ -11,7 +11,7 @@ uses that line as is, and the board only flags it ([ADR 0005](0005-value-over-re
 star who missed 40 games is discounted. The maintainer wants to say, per player, whether to expect
 a full season, a partial one or none.
 
-## Decision (proposed)
+## Decision
 
 - **Three settings per player:** `full`, `partial` with a games number, or `none`. Everyone else is
   untouched.
@@ -25,7 +25,7 @@ a full season, a partial one or none.
   The projection component is never touched.
 - **How it shows:** the board row says "set to full", "set to N games" or "set to none" beside the
   missed-games flag, and the flag stays. Nothing is applied without showing.
-- **Entering it:** a small form on the player's row in the app that writes the file.
+- **Entering it:** by editing the file for now; an in-app form is a later ticket.
 
 ## Alternatives considered
 
