@@ -29,7 +29,6 @@ takes him. Keepers stand. Each pick is scored by the player's regular-season poi
   its earlier picks, eligibility from ESPN's slots); if no needed slot has anyone left, the best
   overall.
 - **Highest drafted:** the player who went earliest in the real draft among those left.
-- **ESPN's recommendation:** the player ESPN ranks highest among those left.
 - **Real:** the picks actually made (the baseline, not a strategy).
 
 **Runs**
@@ -38,7 +37,7 @@ takes him. Keepers stand. Each pick is scored by the player's regular-season poi
    replacements take a player another team really picked later, that team falls back to highest
    drafted.
 2. **Opponents simulated.** Team T uses a strategy and every other team uses an opponent mode set
-   by the maintainer: ours, highest drafted, or ESPN's recommendation. This tests our strategy
+   by the maintainer: ours, highest drafted, or ours without the slot-need rule (best overall by blended points). This tests our strategy
    against rooms that draft differently.
 3. **Everyone uses ours.** All teams, for the league's team count, draft with our strategy as if
    they all drafted well. It shows what our board is worth when nobody outdrafts it, and how much
@@ -47,16 +46,29 @@ takes him. Keepers stand. Each pick is scored by the player's regular-season poi
 The summary compares totals per team and strategy across runs. The page also shows, per real pick,
 the best available overall and the best for each open slot, scored the same way.
 
-### ESPN's recommendation: what 2025 data has
+### ESPN's recommendation is folded into ours
 
-- ESPN's public 2025-26 ADP is flat (230.0 for every player, [ADR 0019](0019-espn-2025-26-projections-are-preseason.md)),
-  so ESPN's pre-draft ranking can't be read from it. A quick check of the public player list found
-  no rank field either (not exhaustive).
-- ESPN's live "recommended" list during a draft isn't stored anywhere we can read afterwards.
-- **Stand-in:** the preseason projection row ESPN keeps (ADR 0019), ranked by projected points
-  under the league's scoring. It is ESPN's own math, so it shows where its numbers differ from
-  ours, but it is a reconstruction, not the real recommendation, and the page says so. Real ESPN
-  ranks are used for seasons where a dated snapshot saved them (`sports_ingest` M7-01).
+ESPN's pre-draft ranking and live "recommended" list can't be read back for 2025: the public ADP is flat
+(230.0 for every player, [ADR 0019](0019-espn-2025-26-projections-are-preseason.md)), I found no rank field
+in the public player list, and the live list isn't stored. The stand-in is ESPN's frozen preseason
+projection, ranked by projected points.
+
+**Checked against our numbers (2026-12-21).** On ESPN's public 2025-26 pool, ranking 329 skaters
+by ESPN's projected points versus by our blend of that projection and the last three seasons at
+the default weights (0.5, 0.3, 0.15, 0.05), both in plain points, not any league's scoring:
+
+| Measure | Result |
+|---|---|
+| Spearman rank correlation | 0.97 |
+| Overlap of top 24 / 60 / 120 / 200 | 22 / 55 / 107 / 184 |
+| Median rank gap | 12 places |
+
+They agree on about 9 of 10 top-60 players. So an ESPN-projection opponent would repeat our
+blend, and we **don't build it as a separate mode**. Rooms that draft by projected points are
+covered by the "ours without slot-need" mode. What does differ is value over replacement and slot
+need, which both are ours and not ESPN's, so those are what the other modes test. This
+used goalies out and plain points, so it's a ceiling on agreement, not league-exact; the check is
+repeatable with the public pool and no cookies.
 
 ## Alternatives considered
 
