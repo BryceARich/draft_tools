@@ -17,14 +17,20 @@ RSpec.describe DraftTools::Web::ReviewSource do
     ])
   end
   let(:settings) do
-    {game: "fhl", season: 2026, scoring: {13 => 2.0}, roster_slots: {"C" => 2},
+    {game: "fhl", season: 2026, size: 2, scoring: {13 => 2.0}, roster_slots: {"C" => 2, "G" => 1},
      teams: [{id: 1, name: "One", owners: ["A"]}, {id: 2, name: "Two", owners: ["B"]}]}
   end
   let(:team) { Struct.new(:id, :owner_ids) }
   let(:rosters) { [team.new(1, ["{AAA}"]), team.new(2, ["{BBB}"])] }
   let(:lines) do
     [read::PlayerStats.new(player_id: 7, full_name: "Invented Center", pro_team_id: 1, default_position_id: 1,
-      game: :hockey, season: 2025, stats: {"13" => 30, "30" => 70})]
+      game: :hockey, season: 2025, stats: {"13" => 30, "30" => 70}, eligible_slots: ["C"])]
+  end
+  let(:before) { [] }
+
+  def goalie(id, season, games)
+    read::PlayerStats.new(player_id: id, full_name: "Invented Goalie #{id}", pro_team_id: 1, default_position_id: 5,
+      game: :hockey, season: season, stats: {"30" => games}, eligible_slots: ["G"])
   end
 
   let(:source) do
@@ -38,6 +44,7 @@ RSpec.describe DraftTools::Web::ReviewSource do
     allow(settings_reader).to receive(:fetch).with(55, season: 2026).and_return(settings)
     allow(rosters_reader).to receive(:fetch).with(55, season: 2026).and_return(rosters)
     allow(pool).to receive(:actual_stats).with(seasons: [2025]).and_return(lines)
+    allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_return(before)
   end
 
   it "reads a past season's draft from league history, scored under that season's rules" do
@@ -66,6 +73,32 @@ RSpec.describe DraftTools::Web::ReviewSource do
     allow(pool).to receive(:actual_stats).and_raise(SportsIngest::NotFound.new("no season", source: :espn))
     row = source.review(:hockey, 55, season: 2026, current: true).rows.first
     expect(row.to_h.values_at(:player_name, :points)).to eq(["ESPN player #7", nil])
+  end
+
+  describe "goalies" do
+    let(:picks) do
+      [8, 9, 10].each_with_index.map do |id, i|
+        read::DraftPick.new(overall_pick: i + 1, round: 1, round_pick: i + 1, team_id: 1, player_id: id, keeper: false)
+      end
+    end
+    let(:draft) { read::Draft.new(season: 2026, drafted: true, in_progress: false, picks: picks) }
+    # 8: backup to starter; 9: starter to backup; 10: starter who missed the whole season.
+    let(:lines) { [goalie(8, 2025, 60), goalie(9, 2025, 20)] }
+    let(:before) { [goalie(8, 2024, 15), goalie(9, 2024, 60), goalie(10, 2024, 62)] }
+
+    before { allow(drafts).to receive(:history).and_return(draft) }
+
+    it "get C2-04's role, flagged when it dropped and marked when it rose" do
+      rows = source.review(:hockey, 55, season: 2026, current: false).rows
+      expect(rows.map { |r| r.to_h.values_at(:player_id, :goalie_role, :missed_time, :role_up) })
+        .to eq([[8, :starter, false, true], [9, :backup, true, false], [10, nil, true, false]])
+    end
+
+    it "get no roles for the season in progress" do
+      allow(drafts).to receive(:fetch).and_return(draft)
+      rows = source.review(:hockey, 55, season: 2026, current: true).rows
+      expect(rows.map(&:goalie_role).uniq).to eq([nil])
+    end
   end
 
   it "passes on a league with no draft that season" do

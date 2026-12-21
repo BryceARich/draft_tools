@@ -162,9 +162,10 @@ season" and shows everyone's picks. Demo mode marks one invented team as the use
 - The page reads the player pool, NHL season stats and the player map for the season (and the one
   before, for goalie roles) on first load. `sports_ingest`'s cache makes later loads quick; the first
   load of each season can take several seconds.
-- Goalie roles come from C2-04 (PR #33). Until it merges, live goalies show no role and no flag
-  (demo mode shows them from invented data). `DraftReview` already takes the roles as input, so
-  wiring them in is one call in `ReviewSource`, and `MISSED_GAMES` then moves to C2-04's constant.
+- Goalie roles come from C2-04 through `ValueBoard#goalie_report`, the same reading `#build`
+  uses, from games played in the season and the one before. Until the app has the NHL join, they're
+  read from each goalie's share of the season alone, not against his teammates. `MISSED_GAMES` is
+  C2-04's constant.
 - Hockey points use ESPN's stat lines for now. ADR 0003's NHL override needs a league-wide player
   matcher (`Identity::Matcher` over every NHL roster), which nothing in the app builds yet; it's a
   follow-up shared with C2-04's live board.

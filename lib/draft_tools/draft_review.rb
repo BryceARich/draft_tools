@@ -13,10 +13,8 @@ module DraftTools
   #     players: {123 => {name: "A Skater", position: "C"}}, my_team_id: 4)
   #   review.rows.first.points # => 212.5
   class DraftReview
-    # Games played below which a skater is flagged for missed time. The same placeholder as C2-04's
-    # +ValueBoard::MISSED_GAMES[:hockey]+ (ADR 0005); this moves to that constant once both are on
-    # +main+.
-    MISSED_GAMES = 60
+    # Games played below which a skater is flagged for missed time: C2-04's placeholder (ADR 0005).
+    MISSED_GAMES = ValueBoard::MISSED_GAMES.fetch(:hockey)
 
     # The position ESPN's hockey player pool gives goalies.
     GOALIE = "G"

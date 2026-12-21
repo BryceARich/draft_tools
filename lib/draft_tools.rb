@@ -8,5 +8,7 @@ module DraftTools
   require_relative "draft_tools/scoring_rules"
   require_relative "draft_tools/rescore_history"
   require_relative "draft_tools/projection_blend"
+  require_relative "draft_tools/season_games"
+  require_relative "draft_tools/value_board"
   require_relative "draft_tools/draft_review"
 end
