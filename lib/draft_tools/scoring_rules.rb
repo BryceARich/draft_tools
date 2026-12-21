@@ -23,6 +23,10 @@ module DraftTools
     # Raised for JSON or stat IDs that can't be turned into rules.
     class Error < StandardError; end
 
+    # Raised for a league that isn't scored by points (head-to-head categories, roto), which the board
+    # doesn't value yet (ADR 0008 in +docs/adr/0008-hockey-categories-vs-points.md+).
+    class UnsupportedFormat < Error; end
+
     # @return [Symbol] +:football+ or +:hockey+
     attr_reader :game
     # @return [Integer, nil] ESPN's season ID
@@ -56,7 +60,14 @@ module DraftTools
     # @param settings [Hash] league settings (+:game+, +:season+, +:scoring+, +:scoring_by_slot+, +:roster_slots+)
     # @return [ScoringRules]
     # @raise [Error] if a scored stat ID has no abbreviation
+    # @raise [UnsupportedFormat] if the league's +:scoring_type+ isn't a points format (+"H2H_POINTS"+,
+    #   +"TOTAL_POINTS"+); settings with no +:scoring_type+ are taken as points
     def self.from_settings(settings)
+      type = settings[:scoring_type].to_s
+      unless type.empty? || type.end_with?("POINTS")
+        raise UnsupportedFormat, "scoring type #{type} isn't supported; only points leagues are"
+      end
+
       game = settings.fetch(:game)
       name = ->(id) { abbrev_for(game, id) }
       new(

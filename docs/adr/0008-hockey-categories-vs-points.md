@@ -1,6 +1,6 @@
 # 0008. Hockey valuation: points leagues only, categories deferred
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-20
 - **Issue:** #8
 
@@ -17,7 +17,7 @@ Everything built so far (rescoring, blend, board, draft review) assumes points. 
 whether to support categories too. The maintainer's league format decides the answer, and it is not
 recorded in the repo (and league settings must not be committed).
 
-## Decision (proposed)
+## Decision
 
 We will support **points leagues only** for now. A categories league is detected from the ESPN
 settings (`scoringType` other than points) and the app shows a clear "categories leagues are not

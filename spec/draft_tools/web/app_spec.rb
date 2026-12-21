@@ -188,6 +188,13 @@ RSpec.describe DraftTools::Web::App do
   end
 
   describe "the draft review" do
+    it "says plainly when the league isn't scored by points" do
+      allow(reviews).to receive(:review).and_raise(DraftTools::ScoringRules::UnsupportedFormat, "H2H_CATEGORY")
+      get "/leagues/hockey/11/draft-review"
+      expect(last_response.status).to eq(422)
+      expect(last_response.body).to include("isn&#39;t scored by points").or include("isn't scored by points")
+    end
+
     let(:path) { "/leagues/hockey/11/draft-review" }
 
     it "is linked from a hockey league's page, not a football one's" do
