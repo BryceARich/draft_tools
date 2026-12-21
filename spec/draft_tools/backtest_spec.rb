@@ -118,6 +118,16 @@ RSpec.describe DraftTools::Backtest do
       expect(players(backtest.run(1 => :ours), 1)).to eq([4, 5, 2])
     end
 
+    it "ignores the bench, reserve and flex slots ESPN lists in a player's eligibility" do
+      espn = {1 => %w[G BE IR], 2 => %w[G BE IR], 3 => %w[G BE IR], 4 => %w[C F UTIL BE IR]}
+      b = [Line.new(1, 50.0, 300.0), Line.new(2, 40.0, 280.0), Line.new(3, 30.0, 200.0), Line.new(4, 5.0, 100.0)]
+      pks = [Pick.new(1, 1, 1), Pick.new(2, 2, 4), Pick.new(3, 1, 2), Pick.new(4, 2, 3), Pick.new(5, 1, 3)]
+      backtest = described_class.new(picks: pks, board: b, eligibility: espn, points: {}, starting_slots: {"G" => 1},
+        flex: {"F" => %w[C], "UTIL" => %w[C G]}, position_limits: {"G" => 2})
+      # Team 1 holds two goalies, so the third is out of reach though the bench takes anyone.
+      expect(players(backtest.run(1 => :ours), 1)).to eq([1, 2])
+    end
+
     it "counts a player eligible at two positions at one that has room" do
       multi = {1 => %w[C], 2 => %w[C W], 3 => %w[W], 4 => %w[D]}
       b = [Line.new(1, 50.0, 300.0), Line.new(2, 40.0, 280.0), Line.new(3, 30.0, 200.0), Line.new(4, 5.0, 100.0)]

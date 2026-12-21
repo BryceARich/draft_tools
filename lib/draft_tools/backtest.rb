@@ -213,10 +213,16 @@ module DraftTools
       end
     end
 
+    # The positions a player counts toward, from his eligible slots: ESPN also lists the bench, injured
+    # reserve and flex slots (+F+, +UTIL+, +FLEX+) he can sit in, which are not positions and have no limit.
+    def positions_of(id)
+      Array(@eligibility[id]) - [ValueBoard::BENCH, ValueBoard::INJURED_RESERVE, "UTIL"] - @flex.keys
+    end
+
     # A test of whether a roster has no room for a player under the league's position limits: each position
-    # he is eligible for is limited and already full. A player with any unlimited position fits. Roster
-    # players are counted at the first position of theirs that still has room, so a centre-winger fills a
-    # winger spot once centres are full, as the board's own count does.
+    # he plays is limited and already full. A player with any unlimited position fits. Roster players are
+    # counted at the first position of theirs that still has room, so a centre-winger fills a winger spot
+    # once centres are full, as the board's own count does.
     #
     # @return [#call] player ID => Boolean
     def full_check(roster)
@@ -224,12 +230,12 @@ module DraftTools
 
       counts = Hash.new(0)
       roster.each do |id|
-        slots = Array(@eligibility[id])
+        slots = positions_of(id)
         slot = slots.find { !@limits.key?(it) || counts[it] < @limits.fetch(it) } || slots.first
-        counts[slot] += 1
+        counts[slot] += 1 if slot
       end
       lambda do |id|
-        slots = Array(@eligibility[id])
+        slots = positions_of(id)
         !slots.empty? && slots.all? { @limits.key?(it) && counts[it] >= @limits.fetch(it) }
       end
     end
