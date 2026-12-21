@@ -113,3 +113,29 @@ RSpec.describe DraftTools::Backtest, "keepers and small pools" do
     expect(run.fetch(1).map(&:player_id)).to eq([1])
   end
 end
+
+RSpec.describe DraftTools::Backtest, "totals without missed time" do
+  P = Struct.new(:overall_pick, :team_id, :player_id, :keeper)
+  L = Struct.new(:player_id, :value, :projected_points)
+
+  let(:board) { [L.new(1, 5.0, 100.0), L.new(2, 4.0, 90.0), L.new(3, 3.0, 80.0)] }
+  let(:picks) { [P.new(1, 1, 1), P.new(2, 1, 2), P.new(3, 1, 3)] }
+  let(:backtest) do
+    described_class.new(picks: picks, board: board, eligibility: {1 => %w[C], 2 => %w[C], 3 => %w[G]},
+      points: {1 => 100, 2 => 90, 3 => 80}, starting_slots: {"C" => 2, "G" => 1}, flex: {},
+      games: {1 => 82, 2 => 50, 3 => 30}, season_games: 82)
+  end
+
+  it "leaves out a skater under 80% of the season and a goalie under 80% of a starter's" do
+    expect(backtest.healthy?(1)).to be(true)
+    expect(backtest.healthy?(2)).to be(false) # 50 of 82
+    expect(backtest.healthy?(3)).to be(false) # 30 of a goalie's 39.4
+    run = backtest.run(:real)
+    expect(backtest.total(run.fetch(1))).to eq(270.0)
+    expect(backtest.total(run.fetch(1), healthy: true)).to eq(100.0)
+  end
+
+  it "counts a player with no games known as healthy" do
+    expect(backtest.healthy?(99)).to be(true)
+  end
+end

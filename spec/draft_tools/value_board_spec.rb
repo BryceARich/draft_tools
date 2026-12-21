@@ -406,3 +406,34 @@ RSpec.describe DraftTools::ValueBoard, "a combined forward slot" do
     expect(result.replacement.keys).to contain_exactly("F", "D")
   end
 end
+
+RSpec.describe DraftTools::ValueBoard, "calibration" do
+  def blended(id, points)
+    DraftTools::ProjectionBlend::Blended.new(player_id: id, full_name: "P#{id}", season: 2025, projected_points: points,
+      components: {projection: points}, weights: {}, sources: {})
+  end
+
+  let(:settings) { {game: "fhl", size: 1, roster_slots: {"C" => 1, "G" => 1}} }
+  let(:eligibility) { {1 => %w[C], 2 => %w[C], 3 => %w[G], 4 => %w[G]} }
+  let(:players) { [blended(1, 300.0), blended(2, 200.0), blended(3, 300.0), blended(4, 200.0)] }
+
+  it "puts each position's blended points through its own line, keeping the raw number" do
+    board = described_class.new(settings, calibration: {"F" => [0.0, 1.0], "G" => [0.0, 0.5]})
+    rows = board.build(players, eligibility: eligibility).rows.to_h { [it.player_id, it] }
+    expect(rows[1].projected_points).to eq(300.0)
+    expect(rows[3].projected_points).to eq(150.0)
+    expect(rows[3].raw_points).to eq(300.0)
+  end
+
+  it "ranks a goalie below a forward with the same blend once goalies are shrunk" do
+    board = described_class.new(settings, calibration: described_class::CALIBRATION)
+    rows = board.build(players, eligibility: eligibility).rows
+    expect(rows.find { it.player_id == 1 }.projected_points).to be > rows.find { it.player_id == 3 }.projected_points
+  end
+
+  it "changes nothing without a calibration" do
+    row = described_class.new(settings).build(players, eligibility: eligibility).rows.first
+    expect(row.raw_points).to be_nil
+    expect(row.projected_points).to eq(300.0)
+  end
+end

@@ -42,6 +42,16 @@ module DraftTools
     # +:shared+ is a 1A/1B, anything lower a backup. Placeholders.
     GOALIE_ROLES = {starter: 0.60, shared: 0.35}.freeze
 
+    # Per-position calibration of blended points, +[intercept, slope]+ so that
+    # +calibrated = intercept + slope * blended+ (ADR 0045 in +docs/adr/0045-shrink-predictions-per-position.md+).
+    # Fitted on two leagues' hockey seasons 2023-24 to 2025-26, the top 300 forwards, 150 defensemen and
+    # 60 goalies a season, and checked on a season held out. Slopes under 1 are regression to the mean
+    # plus the expected cost of missed time. Placeholders to re-fit as more seasons come in.
+    CALIBRATION = {"F" => [-1.2, 0.93], "D" => [5.1, 0.86], "G" => [33.8, 0.70]}.freeze
+
+    # The slots whose players calibrate as forwards.
+    FORWARD_SLOTS = %w[C LW RW F].freeze
+
     # Bench cap per team for a position the league sets no limit on: this many times its starting slots.
     DEFAULT_CAP_MULTIPLE = 2
 
@@ -80,12 +90,15 @@ module DraftTools
     # @!attribute [r] unconfirmed_role_seasons
     #   @return [Array<Integer>, nil] start years a goalie's role came from his share alone, with no
     #     NHL teammates to compare (no NHL match); +nil+ for anyone but a hockey goalie
+    # @!attribute [r] raw_points
+    #   @return [Float, nil] the blended points before calibration (ADR 0045); +projected_points+ is the
+    #     calibrated number when the board was built with a +calibration+, and +raw_points+ is +nil+ without one
     # @!attribute [r] games_override
     #   @return [Hash{Integer => GamesOverrides::Override}, nil] season => the maintainer's "full",
     #     "partial (N games)" or "none" for it, already applied to +projected_points+ (ADR 0041); +nil+ if none
     Row = Struct.new(:player_id, :full_name, :projected_points, :position, :replacement_points, :value,
       :games_played, :goalie_roles, :missed_games, :flagged_seasons, :role_up_seasons, :unconfirmed_role_seasons,
-      :games_override, keyword_init: true)
+      :games_override, :raw_points, keyword_init: true)
 
     # One NHL goalie's season, for reading goalie roles against teammates.
     #
@@ -164,9 +177,12 @@ module DraftTools
     # @param goalie_roles [Hash{Symbol => Float}] shares as {GOALIE_ROLES}
     # @param cap_multiple [Numeric] see {DEFAULT_CAP_MULTIPLE}
     # @param season_games [Hash{Integer => Integer}] start year => games per team, overriding {SeasonGames}
+    # @param calibration [Hash{String => Array(Float, Float)}, nil] +"F"+, +"D"+ and +"G"+ =>
+    #   +[intercept, slope]+ applied to blended points before values are computed; {CALIBRATION} for the
+    #   fitted defaults, +nil+ (the default here) for none
     # @raise [ArgumentError] for an unknown game, no teams, or no starting slots
     def initialize(settings, missed_games: nil, goalie_roles: GOALIE_ROLES, cap_multiple: DEFAULT_CAP_MULTIPLE,
-      season_games: {})
+      season_games: {}, calibration: nil)
       @game = game_of(settings[:game])
       @teams = Integer(settings.fetch(:size))
       raise ArgumentError, "a league needs at least one team" unless teams.positive?
@@ -181,6 +197,7 @@ module DraftTools
       @goalie_roles = goalie_roles
       @cap_multiple = cap_multiple
       @season_games = season_games
+      @calibration = calibration
     end
 
     # Positions: starting slots that hold one kind of player.
@@ -259,6 +276,8 @@ module DraftTools
     # @return [Result]
     # @raise [PoolTooSmall] if fewer players can be placed than the league has roster spots
     def build(blended, eligibility:, history: [], goalie_seasons: [])
+      raw = blended.to_h { [it.player_id, it.projected_points] }
+      blended = calibrate(blended, eligibility)
       placed, unplaced = blended.partition { |b| eligible_positions(eligibility[b.player_id]).any? }
       spots = teams * (starting_slots.values.sum + bench)
       if placed.size < spots
@@ -274,6 +293,7 @@ module DraftTools
       rows = players.map do |b|
         row(b, eligibility[b.player_id], replacement, games_by_year(b, seasons.fetch(b.player_id, []), years))
       end
+      rows.each { it.raw_points = raw.fetch(it.player_id) } if @calibration
       Result.new(rows: rows.sort_by { -it.value }, replacement: replacement,
         taken: roster.values.tally.then { |t| positions.to_h { [it, t.fetch(it, 0)] } },
         unplaced: unplaced.map(&:player_id),
@@ -298,6 +318,27 @@ module DraftTools
     end
 
     private
+
+    # Blended players with each one's points calibrated for his position group (a player eligible for
+    # more than one group takes the highest), or +blended+ untouched with no calibration.
+    def calibrate(blended, eligibility)
+      return blended unless @calibration
+
+      blended.map do |player|
+        groups = position_groups(eligibility[player.player_id])
+        scaled = groups.filter_map do |group|
+          intercept, slope = @calibration[group]
+          intercept + slope * player.projected_points if intercept
+        end
+        scaled.empty? ? player : player.dup.tap { it.projected_points = scaled.max }
+      end
+    end
+
+    # "F", "D" and "G" for the slots a player is eligible for.
+    def position_groups(slots)
+      slots = Array(slots)
+      [("F" if slots.intersect?(FORWARD_SLOTS)), ("D" if slots.include?("D")), ("G" if slots.include?("G"))].compact
+    end
 
     def game_of(value)
       case value.to_s
