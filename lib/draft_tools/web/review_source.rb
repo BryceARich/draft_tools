@@ -92,12 +92,13 @@ module DraftTools
         blended = ProjectionBlend.new(rules).blend(projected: tool.rescore(projected_lines), history: history,
           season: start)
         eligibility = ValueBoard.eligibility(projected_lines, *past.reverse)
-        board = ValueBoard.new(settings).build(blended, eligibility: eligibility, history: history).rows
+        value_board = ValueBoard.new(settings)
+        board = value_board.build(blended, eligibility: eligibility, history: history).rows
         actual = season_lines(pool, start)
         points = tool.rescore(actual).to_h { [it.player_id, it.points] }
         slots = settings.fetch(:roster_slots).except(ValueBoard::BENCH, ValueBoard::INJURED_RESERVE).select { |_, n| n.positive? }
         backtest = Backtest.new(picks: draft.picks, board: board, eligibility: eligibility, points: points,
-          starting_slots: slots)
+          starting_slots: slots, flex: value_board.flex_slots)
         names = (projected_lines + past.flatten + actual).to_h { [it.player_id, it.full_name] }
         BacktestReport.new(backtest, names: names, teams: settings[:teams].to_h { [it[:id], it[:name]] })
       end
