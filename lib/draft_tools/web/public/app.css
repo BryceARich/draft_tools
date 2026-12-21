@@ -40,3 +40,9 @@ code { background: #eef0f4; padding: 0 0.25rem; border-radius: 3px; }
 .tag.you { border-color: var(--accent); color: var(--accent); }
 .tag.flag { background: var(--warn-bg); border-color: #e8c766; }
 .tag.good { background: #e6f6ea; border-color: #7cc49a; color: #1e6b3a; }
+.board .clock { background: #eaf1fb; border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; }
+.board .controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 1rem; }
+.board form.inline { display: inline-flex; gap: 0.4rem; align-items: center; margin: 0; }
+.board-grid { display: grid; grid-template-columns: 3fr 2fr; gap: 1.5rem; align-items: start; }
+.board .recent li.mine { font-weight: 600; }
+@media (max-width: 700px) { .board-grid { grid-template-columns: 1fr; } }

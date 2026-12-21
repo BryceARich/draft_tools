@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "rack/test"
+require "tmpdir"
 require_relative "../../../lib/draft_tools/web"
 
 RSpec.describe DraftTools::Web::App do
@@ -394,5 +395,91 @@ RSpec.describe DraftTools::Web::App, "backtest page" do
   it "says so for a season before the league's history" do
     get "/leagues/hockey/#{league_id}/backtest?season=2020"
     expect(last_response.body).to include("No history for this season")
+  end
+end
+
+RSpec.describe DraftTools::Web::App, "live draft board" do
+  include Rack::Test::Methods
+
+  let(:source) { DraftTools::Web::DemoLeagueSource.new }
+  let(:reviews) { DraftTools::Web::DemoReviewSource.new }
+  let(:app) { described_class.build(source: source, reviews: reviews, today: -> { Date.new(2026, 12, 20) }).freeze.app }
+  let(:league_id) { source.leagues(:hockey, season: 2027).first.fetch(:league_id) }
+  let(:base) { "/leagues/hockey/#{league_id}/draft-board" }
+
+  def build_rack_test_session(_name)
+    Rack::Test::Session.new(app, "127.0.0.1")
+  end
+
+  it "shows the clock, best available and the user's needs in demo mode" do
+    get base
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include("Live draft board", "Best available", "open slots", "Pick 1 of")
+  end
+
+  it "marks a pick, moves the clock and takes it back" do
+    get base
+    first = last_response.body[/name="player_id" value="(\d+)"/, 1]
+    post "#{base}/pick", "player_id" => first
+    expect(last_response.status).to eq(303)
+    get base
+    expect(last_response.body).to include("Pick 2 of")
+    expect(last_response.body).not_to include(%(name="player_id" value="#{first}"))
+    post "#{base}/undo"
+    get base
+    expect(last_response.body).to include("Pick 1 of")
+  end
+
+  it "runs the other teams to the user's turn" do
+    post "#{base}/auto", "strategy" => "ours"
+    get base
+    expect(last_response.body).to include("on the clock")
+  end
+
+  it "says why a refused action was refused" do
+    post "#{base}/pick", "player_id" => "1"
+    follow_redirect!
+    expect(last_response.body).to include("no such player")
+  end
+
+  it "refuses a post that comes from another site" do
+    post "#{base}/pick", {"player_id" => "1"}, {"HTTP_ORIGIN" => "http://evil.example"}
+    expect(last_response.status).to eq(403)
+  end
+
+  it "is linked from the league page" do
+    get "/leagues/hockey/#{league_id}"
+    expect(last_response.body).to include("/draft-board")
+  end
+end
+
+RSpec.describe DraftTools::Web::SnapshotStore do
+  let(:snapshot) do
+    DraftTools::DraftSnapshot.new(game: :hockey, season: 2027, league_id: 5, league_name: "L", teams: [{id: 1, name: "A"}],
+      starting_slots: {"C" => 1}, players: [])
+  end
+
+  it "saves, lists and fetches snapshots and keeps progress" do
+    Dir.mktmpdir do |dir|
+      store = described_class.new(dir: dir)
+      expect(store.fetch(:hockey, 5, 2027)).to be_nil
+      store.save(snapshot)
+      expect(store.fetch(:hockey, 5, 2027).league_name).to eq("L")
+      expect(store.list(:hockey).map(&:league_id)).to eq([5])
+      expect(store.list(:football)).to eq([])
+      expect(store.progress(:hockey, 5, 2027)).to eq(picks: [], my_team_id: nil)
+      store.save_progress(:hockey, 5, 2027, picks: [1, 2], my_team_id: 3)
+      expect(store.progress(:hockey, 5, 2027)).to eq(picks: [1, 2], my_team_id: 3)
+    end
+  end
+
+  it "lists only saved leagues offline and answers nothing for reviews" do
+    Dir.mktmpdir do |dir|
+      store = described_class.new(dir: dir)
+      store.save(snapshot)
+      expect(DraftTools::Web::OfflineLeagueSource.new(store: store).leagues(:hockey, season: 2027))
+        .to eq([{league_id: 5, name: "L", size: 1}])
+      expect { DraftTools::Web::OfflineReviews.new.backtest(:hockey, 5, season: 2026) }.to raise_error(SportsIngest::NotFound)
+    end
   end
 end

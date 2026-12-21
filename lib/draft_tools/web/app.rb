@@ -14,6 +14,9 @@ module DraftTools
     #   nest under it and get the league already loaded.
     # - +/leagues/:game/:league_id/draft-review+ reviews a season's draft (ADR 0022), opening on the
     #   last completed season.
+    # - +/leagues/:game/:league_id/draft-board+ is the live draft board (ADR 0046): mark picks, see the best
+    #   left overall and for the slots your team needs, run a mock draft. Its +POST+ routes are +pick+,
+    #   +undo+, +auto+, +team+ and +reset+. It works from a saved snapshot, with the network off.
     # - +?season=+ on any of them picks an ESPN season ID instead of the current one ({Season.current}).
     #
     # ESPN errors render as pages that never show a cookie, an error message or a stack trace.
@@ -49,11 +52,14 @@ module DraftTools
       # @example
       #   run DraftTools::Web::App.build(source: DraftTools::Web::DemoLeagueSource.new,
       #     reviews: DraftTools::Web::DemoReviewSource.new)
-      def self.build(source:, reviews: ReviewSource.new, today: -> { Date.today })
+      # @param sessions [DraftSessions] the live board's drafts; one over {SnapshotStore.default_dir} by default
+      def self.build(source:, reviews: ReviewSource.new, today: -> { Date.today }, sessions: nil)
+        sessions ||= DraftSessions.new(store: SnapshotStore.new, reviews: reviews)
         Class.new(self) do
           opts[:source] = source
           opts[:reviews] = reviews
           opts[:today] = today
+          opts[:sessions] = sessions
         end
       end
 
@@ -83,6 +89,20 @@ module DraftTools
 
           r.get "draft-review" do
             review_page(game, league)
+          end
+
+          r.on "draft-board" do
+            r.is do
+              r.get { draft_board_page(game, league) }
+            end
+            r.post do
+              r.halt([403, {"content-type" => "text/plain"}, ["Cross-site request refused.\n"]]) if cross_site?
+              r.post("pick") { draft_board_act(game, league, :pick) }
+              r.post("undo") { draft_board_act(game, league, :undo) }
+              r.post("auto") { draft_board_act(game, league, :auto) }
+              r.post("team") { draft_board_act(game, league, :team) }
+              r.post("reset") { draft_board_act(game, league, :reset) }
+            end
           end
 
           r.get "backtest" do
@@ -162,6 +182,15 @@ module DraftTools
         game_season_param(game) ? "#{path}?season=#{game_season_param(game)}" : path
       end
 
+      # @param game [Symbol]
+      # @param league [Hash]
+      # @param action [String, nil] a +POST+ action such as +"pick"+; none for the page itself
+      # @return [String] the live draft board's path
+      def draft_board_path(game, league, action = nil)
+        base = "/leagues/#{game}/#{league[:league_id]}/draft-board"
+        action ? "#{base}/#{action}" : base
+      end
+
       private
 
       def reviews
@@ -209,6 +238,50 @@ module DraftTools
           request.halt(not_found_page("ESPN's player list for that season is incomplete, so the board can't be built."))
         end
         view "backtest", locals: {game: game, league: league, season: season, report: report}
+      end
+
+      # The live board: the saved snapshot's draft, or a page saying there is none (offline, none saved).
+      def draft_board_page(game, league)
+        season = season_for(game)
+        session = read(game, season) do
+          opts[:sessions].fetch(game, league, season)
+        rescue ScoringRules::UnsupportedFormat
+          request.halt(unsupported_format_page)
+        rescue ValueBoard::PoolTooSmall
+          request.halt(not_found_page("ESPN's player list for that season is incomplete, so the board can't be built."))
+        end
+        query = request.params["q"].to_s.strip
+        view "draft_board", locals: {game: game, league: league, season: season, session: session, query: query,
+                                     error: request.params["error"]}
+      end
+
+      # Runs one live-board action and goes back to the board; a refused action says why there.
+      def draft_board_act(game, league, action)
+        sessions = opts[:sessions]
+        session = sessions.fetch(game, league, season_for(game)) or request.halt(not_found_page("No snapshot saved for this league."))
+        params = request.params
+        begin
+          case action
+          when :pick then sessions.pick(session, Integer(params["player_id"]))
+          when :undo then sessions.undo(session)
+          when :reset then sessions.reset(session)
+          when :team then sessions.choose_team(session, Integer(params["team_id"]))
+          when :auto then sessions.auto(session, params.fetch("strategy", "best_overall").to_sym)
+          end
+        rescue ArgumentError => e
+          return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form("error" => e.message)}", 303)
+        end
+        request.redirect(draft_board_path(game, league), 303)
+      end
+
+      # A POST from another site's page: browsers say so in Sec-Fetch-Site, and always send Origin on one.
+      def cross_site?
+        return true if request.env["HTTP_SEC_FETCH_SITE"] == "cross-site"
+
+        origin = request.env["HTTP_ORIGIN"]
+        origin && URI(origin).host.to_s.downcase.then { |host| !LOCAL_HOSTS.include?(host) && !LOCAL_HOSTS.include?("[#{host}]") }
+      rescue URI::InvalidURIError
+        true
       end
 
       def local_host?

@@ -91,14 +91,7 @@ module DraftTools
         start = season - START_YEAR_OFFSET.fetch(game)
         pool = @pool.call(game)
         tool = RescoreHistory.new(rules)
-        projected_lines = pool.projected_stats(seasons: [start])
-        past = ((start - ProjectionBlend::DEFAULT_WEIGHTS.keys.grep(Integer).max)...start).map { season_lines(pool, it) }
-        history = tool.rescore(past.flatten)
-        blended = ProjectionBlend.new(rules).blend(projected: tool.rescore(projected_lines), history: history,
-          season: start)
-        eligibility = ValueBoard.eligibility(projected_lines, *past.reverse)
-        value_board = ValueBoard.new(settings, calibration: (ValueBoard::CALIBRATION if game == :hockey))
-        board = value_board.build(blended, eligibility: eligibility, history: history).rows
+        board, eligibility, value_board, projected_lines, past = build_board(pool, tool, rules, settings, start, game)
         actual = season_lines(pool, start)
         points = tool.rescore(actual).to_h { [it.player_id, it.points] }
         slots = settings.fetch(:roster_slots).except(ValueBoard::BENCH, ValueBoard::INJURED_RESERVE).select { |_, n| n.positive? }
@@ -110,12 +103,58 @@ module DraftTools
         BacktestReport.new(backtest, names: names, teams: settings[:teams].to_h { [it[:id], it[:name]] })
       end
 
+      # A league's draft snapshot for the draft of +season+ (ADR 0046): the same board the backtest uses,
+      # built from ESPN's projection and the three seasons before, for a draft that hasn't happened.
+      # Run it while online; the live board then works from the saved file with the network off.
+      #
+      # @param game [Symbol] one of {Web::GAMES}
+      # @param league_id [Integer] ESPN's league ID
+      # @param season [Integer] ESPN's season ID of the draft
+      # @param league_name [String, nil] the league's name, kept in the snapshot for listing
+      # @return [DraftSnapshot]
+      # @raise [SportsIngest::AuthError] if the cookies are missing or ESPN rejects them
+      # @raise [ScoringRules::UnsupportedFormat] for a league that isn't scored by points
+      # @raise [ValueBoard::PoolTooSmall] if ESPN's player pool is missing players
+      def snapshot(game, league_id, season:, league_name: nil)
+        client = @client.call(game)
+        settings = SportsIngest::ESPN::Read::LeagueSettings.new(client: client).fetch(league_id, season: season)
+        rosters = SportsIngest::ESPN::Read::Rosters.new(client: client).fetch(league_id, season: season)
+        rules = ScoringRules.from_settings(settings)
+        pool = @pool.call(game)
+        start = season - START_YEAR_OFFSET.fetch(game)
+        board, eligibility, value_board, projected_lines, past = build_board(pool, RescoreHistory.new(rules), rules, settings, start, game)
+        names = (projected_lines + past.flatten).to_h { [it.player_id, it.full_name] }
+        slots = settings.fetch(:roster_slots)
+        DraftSnapshot.new(game: game, season: season, league_id: league_id, league_name: league_name,
+          teams: settings[:teams].map { {id: it[:id], name: it[:name]} },
+          my_team_id: DraftReview.my_team_id(rosters, @swid.call), bench: slots.fetch(ValueBoard::BENCH, 0),
+          starting_slots: value_board.starting_slots, flex: value_board.flex_slots,
+          players: board.map do |row|
+            DraftSnapshot::Player.new(player_id: row.player_id, name: names.fetch(row.player_id, "ESPN player ##{row.player_id}"),
+              slots: Array(eligibility[row.player_id]), projected_points: row.projected_points.to_f, value: row.value.to_f)
+          end)
+      end
+
       # @return [Boolean] false: this source reads the user's own leagues
       def demo?
         false
       end
 
       private
+
+      # The board for the draft of the season starting +start+, from ESPN's projection and the three
+      # seasons before it.
+      def build_board(pool, tool, rules, settings, start, game)
+        projected_lines = pool.projected_stats(seasons: [start])
+        past = ((start - ProjectionBlend::DEFAULT_WEIGHTS.keys.grep(Integer).max)...start).map { season_lines(pool, it) }
+        history = tool.rescore(past.flatten)
+        blended = ProjectionBlend.new(rules).blend(projected: tool.rescore(projected_lines), history: history,
+          season: start)
+        eligibility = ValueBoard.eligibility(projected_lines, *past.reverse)
+        value_board = ValueBoard.new(settings, calibration: (ValueBoard::CALIBRATION if game == :hockey))
+        board = value_board.build(blended, eligibility: eligibility, history: history).rows
+        [board, eligibility, value_board, projected_lines, past]
+      end
 
       # A season's actual stat lines, by start year; none for a season ESPN doesn't keep.
       def season_lines(pool, start)

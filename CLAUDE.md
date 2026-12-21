@@ -15,6 +15,8 @@ something, open a consumer request in `sports_ingest`.
 bin/setup                          # Ruby, gems, pre-commit hook
 bundle exec rspec                  # tests
 bin/server [--demo] [--port N]     # the app on 127.0.0.1:9292; --demo needs no ESPN cookies
+bin/snapshot GAME LEAGUE_ID        # save a draft snapshot outside the repo (needs cookies)
+bin/server --offline               # only leagues with a saved snapshot; no ESPN calls
 script/licensed-data-guard --all   # check tracked files for licensed data
 script/claude/ready-issues --all   # issues ready to start, and why the others are not
 script/changelog check             # changelog.d fragments parse (CI)

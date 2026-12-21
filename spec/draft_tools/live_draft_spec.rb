@@ -1,0 +1,111 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+require_relative "../../lib/draft_tools"
+
+RSpec.describe DraftTools::LiveDraft do
+  def player(id, slots, projected, value)
+    DraftTools::DraftSnapshot::Player.new(player_id: id, name: "P#{id}", slots: slots, projected_points: projected, value: value)
+  end
+
+  # Three teams, each starts a C and a D and has no bench: two rounds.
+  let(:players) do
+    [player(1, %w[C], 300.0, 90.0), player(2, %w[C], 280.0, 70.0), player(3, %w[C], 260.0, 50.0),
+      player(4, %w[D], 200.0, 60.0), player(5, %w[D], 190.0, 40.0), player(6, %w[D], 150.0, 10.0),
+      player(7, %w[C], 100.0, 1.0)]
+  end
+  let(:snapshot) do
+    DraftTools::DraftSnapshot.new(game: :hockey, season: 2027, my_team_id: 2, starting_slots: {"C" => 1, "D" => 1},
+      teams: [{id: 1, name: "A"}, {id: 2, name: "B"}, {id: 3, name: "C"}], players: players)
+  end
+  let(:draft) { described_class.new(snapshot) }
+
+  it "orders the board by value and runs a snake draft" do
+    expect(draft.best_available(2).map(&:player_id)).to eq([1, 2])
+    order = 6.times.map { draft.on_the_clock.tap { draft.pick(draft.available.first.player_id) } }
+    expect(order).to eq([1, 2, 3, 3, 2, 1])
+    expect(draft).to be_done
+    expect(draft.on_the_clock).to be_nil
+  end
+
+  it "removes taken players and lets a pick be taken back" do
+    draft.pick(1)
+    expect(draft.available.map(&:player_id)).not_to include(1)
+    expect(draft.undo.player_id).to eq(1)
+    expect(draft.available.first.player_id).to eq(1)
+    expect(draft.undo).to be_nil
+  end
+
+  it "refuses a taken player, an unknown one and a pick after the end" do
+    draft.pick(1)
+    expect { draft.pick(1) }.to raise_error(ArgumentError, /already taken/)
+    expect { draft.pick(999) }.to raise_error(ArgumentError, /no such player/)
+  end
+
+  it "shows the best left for each slot a team still needs" do
+    draft.pick(1)
+    draft.pick(2)
+    draft.pick(4) # team 3 takes a D
+    best = draft.best_for_open_slots(3)
+    expect(best.keys).to eq(%w[C])
+    expect(best["C"].map(&:player_id)).to eq([3, 7])
+  end
+
+  it "fills positions before a flex slot" do
+    flex = DraftTools::DraftSnapshot.new(game: :hockey, season: 2027, starting_slots: {"C" => 1, "UTIL" => 1},
+      flex: {"UTIL" => %w[C D]}, teams: [{id: 1, name: "A"}, {id: 2, name: "B"}],
+      players: [player(1, %w[C UTIL], 1.0, 1.0), player(2, %w[C UTIL], 1.0, 1.0)])
+    live = described_class.new(flex)
+    live.pick(1)
+    expect(live.open_slots(1)).to eq(%w[UTIL])
+  end
+
+  it "makes picks for the other teams until the user is on the clock" do
+    made = draft.auto_until_turn(team_id: 2)
+    expect(made.map(&:team_id)).to eq([1])
+    expect(draft.on_the_clock).to eq(2)
+    expect { draft.auto_until_turn(team_id: 2, strategy: :magic) }.to raise_error(ArgumentError)
+  end
+
+  it "has the opponents fill needs when using our board" do
+    draft.pick(1)
+    draft.pick(2)
+    draft.pick(3) # team 3 has a C
+    draft.auto_until_turn(team_id: 99, strategy: :ours)
+    taken_by_3 = draft.roster(3)
+    expect(draft.snapshot.players.select { taken_by_3.include?(it.player_id) }.flat_map(&:slots)).to include("D")
+  end
+
+  it "keeps keepers on their teams and off the board" do
+    kept = DraftTools::DraftSnapshot.new(game: :hockey, season: 2027, starting_slots: {"C" => 1, "D" => 1},
+      teams: [{id: 1, name: "A"}, {id: 2, name: "B"}], players: players, keepers: [{team_id: 2, player_id: 1}])
+    live = described_class.new(kept)
+    expect(live.available.map(&:player_id)).not_to include(1)
+    expect(live.roster(2)).to eq([1])
+    expect(live.open_slots(2)).to eq(%w[D])
+  end
+end
+
+RSpec.describe DraftTools::DraftSnapshot do
+  let(:snapshot) do
+    described_class.new(game: :hockey, season: 2027, starting_slots: {"C" => 1}, teams: [{id: 1, name: "A"}],
+      players: [described_class::Player.new(player_id: 1, name: "X", slots: %w[C], projected_points: 1.0, value: 2.0)])
+  end
+
+  it "saves and loads outside a repo" do
+    Dir.mktmpdir do |dir|
+      path = snapshot.save(File.join(dir, "nested", "s.json"))
+      loaded = described_class.load(path)
+      expect(loaded.players.first.name).to eq("X")
+      expect(loaded.starting_slots).to eq("C" => 1)
+      expect(loaded.rounds).to eq(1)
+    end
+  end
+
+  it "refuses to write inside a git working tree" do
+    Dir.mktmpdir do |dir|
+      system("git", "init", "-q", dir)
+      expect { snapshot.save(File.join(dir, "s.json")) }.to raise_error(described_class::InsideRepo)
+    end
+  end
+end

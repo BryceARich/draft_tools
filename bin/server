@@ -5,6 +5,7 @@
 #
 #   bin/server            # your leagues, from SPORTS_INGEST_ESPN_S2 and SPORTS_INGEST_ESPN_SWID
 #   bin/server --demo     # invented leagues, no cookies needed
+#   bin/server --offline  # only leagues with a saved snapshot (bin/snapshot); no ESPN calls
 #   bin/server --port 9393
 
 require "bundler/setup"
@@ -12,17 +13,24 @@ require "optparse"
 require "rackup"
 require_relative "../lib/draft_tools/web"
 
-options = {demo: false, port: 9292}
+options = {demo: false, offline: false, port: 9292}
 OptionParser.new do |opts|
-  opts.banner = "Usage: bin/server [--demo] [--port PORT]"
+  opts.banner = "Usage: bin/server [--demo | --offline] [--port PORT]"
   opts.on("--demo", "Serve invented leagues; needs no ESPN cookies") { options[:demo] = true }
+  opts.on("--offline", "Serve the leagues with a saved snapshot, with no ESPN calls") { options[:offline] = true }
   opts.on("--port PORT", Integer, "Port on 127.0.0.1 (default 9292)") { |port| options[:port] = port }
 end.parse!
 
-source = options[:demo] ? DraftTools::Web::DemoLeagueSource.new : DraftTools::Web::LeagueSource.new
-reviews = options[:demo] ? DraftTools::Web::DemoReviewSource.new : DraftTools::Web::ReviewSource.new
+source = if options[:demo] then DraftTools::Web::DemoLeagueSource.new
+elsif options[:offline] then DraftTools::Web::OfflineLeagueSource.new
+else DraftTools::Web::LeagueSource.new
+end
+reviews = if options[:demo] then DraftTools::Web::DemoReviewSource.new
+elsif options[:offline] then DraftTools::Web::OfflineReviews.new
+else DraftTools::Web::ReviewSource.new
+end
 app = DraftTools::Web::App.build(source: source, reviews: reviews).freeze.app
 
-warn "Draft tools#{" (demo data)" if options[:demo]} on http://127.0.0.1:#{options[:port]}  (Ctrl-C to stop)"
+warn "Draft tools#{" (demo data)" if options[:demo]}#{" (offline)" if options[:offline]} on http://127.0.0.1:#{options[:port]}  (Ctrl-C to stop)"
 # environment "none" adds no Rack middleware: in particular no ShowExceptions page with a stack trace.
 Rackup::Server.start(app: app, server: "puma", Host: "127.0.0.1", Port: options[:port], environment: "none")

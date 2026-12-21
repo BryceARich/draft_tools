@@ -1,0 +1,136 @@
+# frozen_string_literal: true
+
+require "json"
+require "fileutils"
+
+module DraftTools
+  # Everything a draft needs, taken once so the draft runs offline (ADR 0046): the value board for the
+  # season being drafted, each player's slots, the league's roster slots and the draft's team order.
+  # It is plain data with no cookies in it. A snapshot is derived from licensed and personal data, so it
+  # lives outside the repo: {#save} refuses a path inside a git working tree.
+  #
+  # @example Save one and load it back
+  #   snapshot = DraftTools::DraftSnapshot.new(game: :hockey, season: 2027, teams: [{id: 1, name: "A"}], ...)
+  #   snapshot.save(File.join(Dir.home, ".draft_tools", "snapshots", "hockey-2027.json"))
+  #   DraftTools::DraftSnapshot.load(path).players.size
+  class DraftSnapshot
+    # Raised when a snapshot would be written inside a git working tree.
+    class InsideRepo < StandardError; end
+
+    # A player on the board.
+    #
+    # @!attribute [r] player_id
+    #   @return [Integer] ESPN's player ID
+    # @!attribute [r] name
+    #   @return [String]
+    # @!attribute [r] slots
+    #   @return [Array<String>] slot names the player can fill
+    # @!attribute [r] projected_points
+    #   @return [Float] the blended prediction
+    # @!attribute [r] value
+    #   @return [Float] the board's value over replacement
+    Player = Struct.new(:player_id, :name, :slots, :projected_points, :value, keyword_init: true)
+
+    # @return [Symbol] +:hockey+ or +:football+
+    attr_reader :game
+    # @return [Integer] ESPN's season ID
+    attr_reader :season
+    # @return [Array<Hash>] +{id:, name:}+ in round-one order
+    attr_reader :teams
+    # @return [Integer, nil] the user's team ID, if known
+    attr_reader :my_team_id
+    # @return [Hash{String => Integer}] starting slot => count per team
+    attr_reader :starting_slots
+    # @return [Integer] bench spots per team
+    attr_reader :bench
+    # @return [Hash{String => Array<String>}] flex slot => positions it takes
+    attr_reader :flex
+    # @return [Array<Player>] the board, best value first
+    attr_reader :players
+    # @return [Array<Hash>] keepers, +{team_id:, player_id:}+, on their teams before the draft
+    attr_reader :keepers
+    # @return [Integer, nil] ESPN's league ID, for listing saved snapshots
+    attr_reader :league_id
+    # @return [String, nil] the league's name
+    attr_reader :league_name
+
+    # @param game [Symbol]
+    # @param season [Integer]
+    # @param teams [Array<Hash>] +{id:, name:}+ in round-one order
+    # @param my_team_id [Integer, nil]
+    # @param starting_slots [Hash{String => Integer}]
+    # @param bench [Integer]
+    # @param flex [Hash{String => Array<String>}]
+    # @param players [Array<Player>]
+    # @param keepers [Array<Hash>]
+    # @param league_id [Integer, nil]
+    # @param league_name [String, nil]
+    def initialize(game:, season:, teams:, starting_slots:, players:, my_team_id: nil, bench: 0, flex: {}, keepers: [],
+      league_id: nil, league_name: nil)
+      @league_id = league_id
+      @league_name = league_name
+      @game = game.to_sym
+      @season = season
+      @teams = teams
+      @my_team_id = my_team_id
+      @starting_slots = starting_slots
+      @bench = bench
+      @flex = flex
+      @players = players.sort_by { -it.value }
+      @keepers = keepers
+    end
+
+    # Picks each team makes: starting slots plus bench.
+    #
+    # @return [Integer]
+    def rounds
+      starting_slots.values.sum + bench
+    end
+
+    # @return [Hash] plain data for JSON
+    def to_h
+      {game: game, season: season, teams: teams, my_team_id: my_team_id, starting_slots: starting_slots,
+       bench: bench, flex: flex, keepers: keepers, league_id: league_id, league_name: league_name,
+       players: players.map(&:to_h)}
+    end
+
+    # Writes the snapshot as JSON, creating folders.
+    #
+    # @param path [String] a file outside any git working tree
+    # @return [String] +path+
+    # @raise [InsideRepo] if +path+ is in a git working tree, since a snapshot can hold licensed data
+    def save(path)
+      dir = File.expand_path(File.dirname(path))
+      FileUtils.mkdir_p(dir)
+      raise InsideRepo, "a snapshot holds licensed data: keep it outside any git repo" if inside_repo?(dir)
+
+      File.write(path, JSON.pretty_generate(to_h))
+      path
+    end
+
+    # @param path [String]
+    # @return [DraftSnapshot]
+    # @raise [Errno::ENOENT] if there is no file
+    # @raise [JSON::ParserError] if it isn't JSON
+    def self.load(path)
+      data = JSON.parse(File.read(path), symbolize_names: true)
+      from_h(data)
+    end
+
+    # @param data [Hash] as {#to_h} returns, symbol keys
+    # @return [DraftSnapshot]
+    def self.from_h(data)
+      new(game: data.fetch(:game), season: data.fetch(:season), teams: data.fetch(:teams),
+        my_team_id: data[:my_team_id], starting_slots: data.fetch(:starting_slots).transform_keys(&:to_s),
+        bench: data.fetch(:bench, 0), flex: (data[:flex] || {}).transform_keys(&:to_s),
+        keepers: data.fetch(:keepers, []), league_id: data[:league_id], league_name: data[:league_name], players: data.fetch(:players).map { Player.new(**it) })
+    end
+
+    private
+
+    def inside_repo?(dir)
+      dir = File.dirname(dir) until Dir.exist?(dir)
+      system("git", "-C", dir, "rev-parse", "--is-inside-work-tree", out: File::NULL, err: File::NULL)
+    end
+  end
+end
