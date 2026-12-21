@@ -60,6 +60,21 @@ module DraftTools
       :player_name, :position, :points, :games_played, :keeper, :goalie_role, :missed_time, :role_up,
       keyword_init: true)
 
+    # Games played under which a player is flagged for missed time: hockey's placeholder as is, football's
+    # scaled to the season's length (11 of a 16-game season, 12 of 17) (ADR 0025).
+    #
+    # @param game [Symbol] +:hockey+ or +:football+
+    # @param season [Integer] start year, as {SeasonGames.for} takes it
+    # @return [Integer]
+    # @example
+    #   DraftTools::DraftReview.missed_games_for(:football, 2019) # => 11
+    def self.missed_games_for(game, season)
+      threshold = ValueBoard::MISSED_GAMES.fetch(game)
+      return threshold if game == :hockey
+
+      (threshold * SeasonGames.for(game, season).to_f / SeasonGames::REFERENCE.fetch(game)).round
+    end
+
     # Finds the user's own team from the SWID cookie, without the SWID ever leaving this method.
     #
     # @param teams [Array<#id, #owner_ids>] the season's fantasy teams, as

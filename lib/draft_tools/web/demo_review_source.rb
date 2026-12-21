@@ -24,9 +24,6 @@ module DraftTools
       # Starting slots for the invented football league's backtest.
       FOOTBALL_BACKTEST_SLOTS = {"QB" => 1, "RB" => 2, "WR" => 2, "TE" => 1, "K" => 1, "D/ST" => 1}.freeze
 
-      # Games below which the football demo flags missed time (ValueBoard's 12 of 17).
-      FOOTBALL_MISSED_GAMES = ValueBoard::MISSED_GAMES.fetch(:football)
-
       # A board row in the shape {Backtest} reads: the demo has no full {ValueBoard}.
       BoardLine = Struct.new(:player_id, :projected_points, :value, keyword_init: true)
 
@@ -59,7 +56,7 @@ module DraftTools
         DraftReview.new(draft: draft(data), teams: data[:teams], seasons: seasons(data, share),
           players: players(data), my_team_id: data[:my_team_id], in_progress: current,
           goalie_roles: goalie_roles(data),
-          missed_games: (game == :football) ? FOOTBALL_MISSED_GAMES : DraftReview::MISSED_GAMES)
+          missed_games: DraftReview.missed_games_for(game, season - ((game == :hockey) ? 1 : 0)))
       end
 
       # The invented draft's backtest: a board valued from each player's invented preseason projection

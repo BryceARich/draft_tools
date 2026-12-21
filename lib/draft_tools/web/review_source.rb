@@ -67,7 +67,7 @@ module DraftTools
         DraftReview.new(draft: draft, teams: settings[:teams], seasons: RescoreHistory.new(rules).rescore(lines),
           players: players, my_team_id: DraftReview.my_team_id(rosters, @swid.call), in_progress: current,
           goalie_roles: (current || !hockey) ? {} : goalie_roles(settings, draft, players, lines, before, start),
-          missed_games: missed_games(game, start))
+          missed_games: DraftReview.missed_games_for(game, start))
       end
 
       # A league's backtest for one past season (ADR 0024): the board built from what was known before
@@ -102,7 +102,7 @@ module DraftTools
         actual = season_lines(pool, start)
         points = tool.rescore(actual).to_h { [it.player_id, it.points] }
         slots = settings.fetch(:roster_slots).except(ValueBoard::BENCH, ValueBoard::INJURED_RESERVE).select { |_, n| n.positive? }
-        games = actual.to_h { [it.player_id, it.stats[GAMES_PLAYED_STAT.fetch(game)].to_f] }
+        games = actual.filter_map { |line| [line.player_id, line.stats[GAMES_PLAYED_STAT.fetch(game)].to_f] if line.stats.key?(GAMES_PLAYED_STAT.fetch(game)) }.to_h
         backtest = Backtest.new(picks: draft.picks, board: board, eligibility: eligibility, points: points,
           starting_slots: slots, flex: value_board.flex_slots, games: games, season_games: SeasonGames.for(game, start),
           position_limits: value_board.position_limits)
@@ -147,15 +147,6 @@ module DraftTools
           position = SportsIngest::ESPN::Read::Positions.name_for(game, line.default_position_id) if line.default_position_id
           [line.player_id, {name: line.full_name, position: position}]
         end
-      end
-
-      # Games played under which a player is flagged: hockey's placeholder as is, football's scaled to
-      # the season's length (a 16-game season is 16/17 of the 12-game threshold).
-      def missed_games(game, start)
-        threshold = ValueBoard::MISSED_GAMES.fetch(game)
-        return threshold if game == :hockey
-
-        (threshold * SeasonGames.for(game, start).to_f / SeasonGames::REFERENCE.fetch(game)).round
       end
     end
   end
