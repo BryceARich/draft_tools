@@ -62,8 +62,7 @@ the best available overall and the best for each open slot, scored the same way.
 
 - **Judge each real pick alone, with no replay.** Simplest, but makes the draft-order bar equal the
   actual picks, so it cannot show a difference.
-- **Replay a full draft with every team using the strategy.** Mixes in how the other 11 managers would react; the
-  result says little about one manager's skill.
+- **Only the one-team replay, others fixed.** Can't show how a strategy does against differently drafting rooms.
 - **Use ESPN ADP.** Its public 2025-26 values are gone (ADR 0019).
 
 ## Consequences
