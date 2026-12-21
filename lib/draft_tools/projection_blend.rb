@@ -136,6 +136,14 @@ module DraftTools
       data[:sources][key] = source
     end
 
+    # Only the overrides for a season the weights use (back from +season+); others changed nothing.
+    def shown(overrides, season)
+      return nil if overrides.nil?
+
+      seen = overrides.select { |year, _| season > year && weights.fetch(season - year, 0).positive? }
+      seen unless seen.empty?
+    end
+
     def row(id, data, season, overrides)
       used = data[:points].select { |key, _| weights.fetch(key, 0).positive? }
       return nil if used.empty?
@@ -145,7 +153,7 @@ module DraftTools
       Blended.new(player_id: id, full_name: data[:name], season: season,
         projected_points: used.sum { |key, points| points * shares.fetch(key) },
         components: used, weights: shares, sources: data[:sources].slice(*used.keys),
-        overrides: (overrides unless overrides.nil? || overrides.empty?))
+        overrides: shown(overrides, season))
     end
   end
 end

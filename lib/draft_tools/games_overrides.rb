@@ -49,6 +49,8 @@ module DraftTools
       raise ArgumentError, "overrides must be a JSON object of seasons" unless data.is_a?(Hash)
 
       chosen = data.to_h do |season, players|
+        raise ArgumentError, "season #{season} must map player IDs to choices" unless players.is_a?(Hash)
+
         [Integer(season), players.to_h { |id, choice| [Integer(id), parse(choice)] }]
       end
       new(chosen)
@@ -59,7 +61,9 @@ module DraftTools
     # @param choice [Hash]
     # @return [Override]
     def self.parse(choice)
-      setting = choice.fetch("setting").to_s.to_sym
+      raise ArgumentError, "each choice needs a \"setting\"" unless choice.is_a?(Hash) && choice.key?("setting")
+
+      setting = choice["setting"].to_s.to_sym
       raise ArgumentError, "setting must be one of #{SETTINGS.join(", ")}, got #{setting.inspect}" unless SETTINGS.include?(setting)
 
       games = choice["games"]
@@ -102,9 +106,11 @@ module DraftTools
         choice = self.for(line.player_id, line.season)
         next line unless choice
 
-        used[line.player_id][line.season] = Override.new(setting: choice.setting,
+        applied = Override.new(setting: choice.setting,
           games: (choice.setting == :full) ? season_games.call(line.season) : choice.games)
-        rescale(line, used[line.player_id][line.season])
+        scaled = rescale(line, applied)
+        used[line.player_id][line.season] = applied unless scaled.equal?(line)
+        scaled
       end
       [adjusted, used]
     end

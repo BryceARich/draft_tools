@@ -62,3 +62,25 @@ RSpec.describe DraftTools::GamesOverrides do
     expect { described_class.from_json("not json") }.to raise_error(ArgumentError)
   end
 end
+
+RSpec.describe DraftTools::GamesOverrides, "what it reports" do
+  let(:rules) { DraftTools::ScoringRules.new(game: :hockey, scoring: {"G" => 3}) }
+
+  def season(id, year, games)
+    DraftTools::RescoreHistory::Season.new(player_id: id, full_name: "P#{id}", season: year, points: 10.0,
+      by_stat: {}, source: :espn, games_played: games)
+  end
+
+  it "reports nothing for a season with no games played, or one the blend didn't use" do
+    overrides = described_class.from_json({"2025" => {"1" => {"setting" => "full"}},
+                                           "2020" => {"2" => {"setting" => "none"}}}.to_json)
+    rows = DraftTools::ProjectionBlend.new(rules, weights: {1 => 1}).blend(projected: [],
+      history: [season(1, 2025, 0), season(2, 2025, 30), season(2, 2020, 30)], season: 2026, overrides: overrides)
+    expect(rows.map(&:overrides)).to eq([nil, nil])
+  end
+
+  it "rejects malformed choices" do
+    expect { described_class.from_json({"2025" => {"1" => {}}}.to_json) }.to raise_error(ArgumentError)
+    expect { described_class.from_json({"2025" => [1]}.to_json) }.to raise_error(ArgumentError)
+  end
+end
