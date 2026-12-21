@@ -85,6 +85,9 @@ module DraftTools
     # @return [Integer, nil] the user's team, if found
     attr_reader :my_team_id
 
+    # @return [Integer] games played below which a non-goalie is flagged for missed time
+    attr_reader :missed_games
+
     # @param draft [#picks] a +SportsIngest::ESPN::Read::Draft+ (or anything with +picks+ of
     #   +DraftPick+s)
     # @param teams [Array<Hash>] the season's teams as +LeagueSettings#fetch+ gives them (+:id+,
@@ -96,7 +99,11 @@ module DraftTools
     # @param in_progress [Boolean] the season isn't over, so points are to date and nothing is flagged
     # @param goalie_roles [Hash{Integer => Hash}] ESPN player ID => +{role:, dropped:, rose:}+, from
     #   C2-04's goalie roles; a goalie missing here gets no role and no flag
-    def initialize(draft:, teams:, seasons:, players: {}, my_team_id: nil, in_progress: false, goalie_roles: {})
+    # @param missed_games [Integer] games played below which a player is flagged: {MISSED_GAMES} for
+    #   hockey; football's is {ValueBoard::MISSED_GAMES} scaled to the season's length (ADR 0025)
+    def initialize(draft:, teams:, seasons:, players: {}, my_team_id: nil, in_progress: false, goalie_roles: {},
+      missed_games: MISSED_GAMES)
+      @missed_games = missed_games
       @draft = draft
       @teams = teams.to_h { |team| [team[:id], team] }
       @seasons = seasons.to_h { |season| [season.player_id, season] }
@@ -148,7 +155,7 @@ module DraftTools
       return nil if @in_progress || games.nil?
       return (role ? role[:dropped] == true : nil) if position == GOALIE
 
-      games < MISSED_GAMES
+      games < @missed_games
     end
   end
 end

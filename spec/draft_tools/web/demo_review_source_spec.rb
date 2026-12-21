@@ -33,4 +33,27 @@ RSpec.describe DraftTools::Web::DemoReviewSource do
   it "is a demo" do
     expect(source.demo?).to be(true)
   end
+
+  describe "football" do
+    it "serves an invented football draft with football positions and no goalies" do
+      rows = source.review(:football, 2001, season: 2025, current: false).rows
+      expect(rows.map(&:position).uniq).to include("QB", "RB", "WR", "TE", "K", "D/ST")
+      expect(rows.filter_map(&:goalie_role)).to be_empty
+      expect(rows.count(&:mine)).to be > 0
+    end
+
+    it "flags missed time under football's threshold of games" do
+      review = source.review(:football, 2001, season: 2025, current: false)
+      flagged = review.rows.select(&:missed_time)
+      expect(review.missed_games).to eq(12)
+      expect(flagged).not_to be_empty
+      expect(flagged.map(&:games_played).max).to be < 12
+    end
+
+    it "replays its draft for a backtest" do
+      report = source.backtest(:football, 2001, season: 2025)
+      expect(report.summary[:totals].fetch(:ours)).to be_positive
+      expect(report.views).not_to be_empty
+    end
+  end
 end
