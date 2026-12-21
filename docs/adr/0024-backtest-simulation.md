@@ -1,6 +1,6 @@
 # 0024. Backtest by replaying each team's own picks against the real draft
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-21
 - **Issue:** #24
 
@@ -16,7 +16,7 @@ written:
 - **Judging each pick alone ignores the effect on the next one.** A different pick changes who is
   left for that team's later picks.
 
-## Decision (proposed)
+## Decision
 
 A backtest is a **simulated draft**: every team has a strategy, picks go in the real draft's order,
 each pick takes the best player left under that team's strategy, and a player is gone once anyone
