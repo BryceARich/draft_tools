@@ -23,7 +23,7 @@ Findings the decision rests on:
 
 - **Actual points follow predicted points with a slope under 1**, stable across seasons: forwards
   about 0.92, defense 0.81, goalies 0.79 (intercepts +1, +16, +8).
-- **The gap is mostly missed time.** Among players who played at least 70% of a full season the
+- **The gap is mostly missed time.** Among players who played at least 80% of a full season the
   mean miss is -5 (F), -1 (D), -9 (G). Among those who didn't it is -70, -62 and -84. The share who
   missed time is 14%, 18% and 41%.
 - **The blend weights are fine.** Alone, last season and ESPN's projection are the strongest
@@ -41,10 +41,17 @@ Findings the decision rests on:
 - **Check on a season held out:** fit on two seasons, test on the third, and report error and
   correlation for the calibrated and uncalibrated board. The constants are only kept if the
   calibrated board wins on the held-out season.
-- **The backtest reports two totals:** all players, and with players who missed time (under 70% of a
+- **The backtest reports two totals:** all players, and with players who missed time (under 80% of a
   full season) set aside, since missed time is not predictable and should not hide how well the
   board ranks healthy players.
 - The board shows the calibrated points and keeps the raw blend beside it.
+- **Goalies are calibrated by role, not only by position.** Whether a goalie starts decides his
+  games, and that depends on health and on his team's tandem (C2-04's starter, shared and backup
+  roles, [ADR 0005](0005-value-over-replacement.md)). A goalie traded to a team with a weaker or
+  stronger partner can gain or lose games, which his past seasons can't show. So the goalie
+  calibration is fitted per role the goalie held last season, and a goalie whose team changed
+  since is flagged as uncertain, not given a role-based confidence. If the held-out check shows
+  roles don't improve on one goalie slope, the ADR falls back to a single goalie calibration.
 
 ## Alternatives considered
 
