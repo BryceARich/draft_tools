@@ -86,5 +86,7 @@ This ADR does **not** act on these findings; it makes football run. The gap betw
   K and D/ST). Neither league on the maintainer's account is either.
 - A drafted player ESPN's pool has no line for that season (a few per league) shows as "ESPN player #id"
   with no points, as in hockey.
-- **Follow-ups to file as `proposed`** (not filed here): fit a football calibration in ADR 0045's way; find
-  out why best-overall beats our slot-aware strategy in football.
+- **Follow-ups to file as `proposed`** (not filed here): fit a football calibration in ADR 0045's way; and
+  close the gap between pick total and lineup (our board beats the real picks on pick total but trails on
+  lineup), including bye weeks in bench value. "Why best overall beats our strategy" is answered: it was the
+  missing position limits, see the findings above.
