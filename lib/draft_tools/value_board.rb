@@ -180,9 +180,12 @@ module DraftTools
     # @param calibration [Hash{String => Array(Float, Float)}, nil] +"F"+, +"D"+ and +"G"+ =>
     #   +[intercept, slope]+ applied to blended points before values are computed; {CALIBRATION} for the
     #   fitted defaults, +nil+ (the default here) for none
+    # @param goalie_weights [Hash{Symbol => Float}, nil] multiplier on a goalie's calibrated points by the
+    #   role he held last season, as +{starter: 1.0, shared: 0.8, backup: 0.5}+ (ADR 0051 item 2); +nil+ (the
+    #   default here) leaves goalies as projected. A goalie with no history keeps his points.
     # @raise [ArgumentError] for an unknown game, no teams, or no starting slots
     def initialize(settings, missed_games: nil, goalie_roles: GOALIE_ROLES, cap_multiple: DEFAULT_CAP_MULTIPLE,
-      season_games: {}, calibration: nil)
+      season_games: {}, calibration: nil, goalie_weights: nil)
       @game = game_of(settings[:game])
       @teams = Integer(settings.fetch(:size))
       raise ArgumentError, "a league needs at least one team" unless teams.positive?
@@ -198,6 +201,7 @@ module DraftTools
       @cap_multiple = cap_multiple
       @season_games = season_games
       @calibration = calibration
+      @goalie_weights = goalie_weights
     end
 
     # Positions: starting slots that hold one kind of player.
@@ -278,6 +282,10 @@ module DraftTools
     def build(blended, eligibility:, history: [], goalie_seasons: [])
       raw = blended.to_h { [it.player_id, it.projected_points] }
       blended = calibrate(blended, eligibility)
+      seasons = history.group_by(&:player_id)
+      years = history.map(&:season).uniq.sort
+      @goalie_index = goalie_seasons.group_by(&:season)
+      blended = weight_goalies(blended, eligibility, seasons, years) if @goalie_weights
       placed, unplaced = blended.partition { |b| eligible_positions(eligibility[b.player_id]).any? }
       spots = teams * (starting_slots.values.sum + bench)
       if placed.size < spots
@@ -287,9 +295,6 @@ module DraftTools
       players = placed.sort_by { -it.projected_points }
       roster = fill(players, eligibility)
       replacement = replacement_levels(players, eligibility, roster)
-      seasons = history.group_by(&:player_id)
-      years = history.map(&:season).uniq.sort
-      @goalie_index = goalie_seasons.group_by(&:season)
       rows = players.map do |b|
         row(b, eligibility[b.player_id], replacement, games_by_year(b, seasons.fetch(b.player_id, []), years))
       end
@@ -331,6 +336,19 @@ module DraftTools
           intercept + slope * player.projected_points if intercept
         end
         scaled.empty? ? player : player.dup.tap { it.projected_points = scaled.max }
+      end
+    end
+
+    # Goalies' points scaled by the role each held in the latest season before the one projected, so a
+    # backup is not priced like the starter he sits behind (ADR 0051 item 2).
+    def weight_goalies(blended, eligibility, seasons, years)
+      blended.map do |player|
+        next player unless position_groups(eligibility[player.player_id]) == ["G"]
+
+        by_year = games_by_year(player, seasons.fetch(player.player_id, []), years)
+        role = goalie_fields(player.player_id, by_year)[:goalie_roles].max_by(&:first)&.last
+        weight = @goalie_weights[role]
+        weight ? player.dup.tap { it.projected_points = player.projected_points * weight } : player
       end
     end
 

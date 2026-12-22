@@ -188,6 +188,19 @@ RSpec.describe DraftTools::ValueBoard do
       expect(rows[1].missed_games).to be(false)
     end
 
+    it "weights a goalie's points by last season's role when goalie_weights is set" do
+      eligibility = {1 => %w[G], 2 => %w[G], 3 => %w[G], 4 => %w[G]}
+      players = [player(1, 100, back: [1, 2]), player(2, 100, back: [1, 2]), player(3, 100, back: [1, 2]),
+        player(4, 100, back: [1, 2])]
+      history = [history(1, 2025, 60), history(2, 2025, 41), history(3, 2025, 20)] # starter, shared, backup; 4 has none
+      weights = {starter: 1.0, shared: 0.8, backup: 0.5}
+      rows = by_id(described_class.new(league("G" => 1, "BE" => 3), goalie_weights: weights)
+        .build(players, eligibility: eligibility, history: history))
+      expect([1, 2, 3, 4].map { rows[it].projected_points }).to eq([100.0, 80.0, 50.0, 100.0])
+      plain = by_id(described_class.new(league("G" => 1, "BE" => 3)).build(players, eligibility: eligibility, history: history))
+      expect(plain[3].projected_points).to eq(100.0)
+    end
+
     it "gives goalies a role per season and flags only a drop" do
       eligibility = {1 => %w[G], 2 => %w[G], 3 => %w[G]}
       players = [player(1, 90, back: [1, 2]), player(2, 80, back: [1, 2]), player(3, 70, back: [1, 2])]
