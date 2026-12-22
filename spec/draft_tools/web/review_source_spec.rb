@@ -313,6 +313,19 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     expect(guarded.players.find { it.player_id == 4 }.projected_points).to be < plain.players.find { it.player_id == 4 }.projected_points
   end
 
+  it "discounts nothing when last season can't be read, and treats a line without a games stat as no line" do
+    allow(pool).to receive(:projected_stats).with(seasons: [2025])
+      .and_return([line(1, 2025, 40), line(2, 2025, 30), line(3, 2025, 20), line(4, 2025, 45)])
+    options = {availability: {unproven: 0.5}}
+    guard = ->(opts) { described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" }, board_options: opts) }
+    allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_raise(SportsIngest::NotFound.new("none", source: :espn))
+    expect(guard.(options).snapshot(:hockey, 55, season: 2026).players.first.player_id).to eq(4)
+    statless = read::PlayerStats.new(player_id: 4, full_name: "Invented 4", pro_team_id: 1, default_position_id: 1, game: :hockey,
+      season: 2024, stats: {}, eligible_slots: ["C"])
+    allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_return([line(1, 2024, 38), line(2, 2024, 28), line(3, 2024, 18), statless])
+    expect(guard.(options).snapshot(:hockey, 55, season: 2026).players.map(&:player_id)).not_to start_with(4)
+  end
+
   it "refuses a league that isn't scored by points" do
     allow(settings_reader).to receive(:fetch).and_return(settings.merge(scoring_type: "H2H_CATEGORY"))
     expect { source.snapshot(:hockey, 55, season: 2026) }.to raise_error(DraftTools::ScoringRules::UnsupportedFormat)

@@ -182,7 +182,9 @@ module DraftTools
     #   fitted defaults, +nil+ (the default here) for none
     # @param availability [Hash{Symbol => Numeric}, nil] what to do with a player the board cannot expect to play,
     #   known at draft time from the season before (ADR 0074): +:unproven+ multiplies the points of a player
-    #   with no line (no games) last season, as +{unproven: 0.5}+; +nil+ (the default here) for none
+    #   with no stats line last season, as +{unproven: 0.5}+ (a number from 0 to 1); applied after
+    #   calibration, to positive points only; +nil+ (the default here) for none. It does nothing when
+    #   +build+ is given no last-season games (a season ESPN doesn't keep).
     # @raise [ArgumentError] for an unknown game, no teams, or no starting slots
     def initialize(settings, missed_games: nil, goalie_roles: GOALIE_ROLES, cap_multiple: DEFAULT_CAP_MULTIPLE,
       season_games: {}, calibration: nil, availability: nil)
@@ -202,6 +204,9 @@ module DraftTools
       @season_games = season_games
       @calibration = calibration
       @availability = availability
+      if availability && !(0..1).cover?(availability.fetch(:unproven, 1))
+        raise ArgumentError, "availability[:unproven] must be between 0 and 1"
+      end
     end
 
     # Positions: starting slots that hold one kind of player.
@@ -345,7 +350,9 @@ module DraftTools
       return blended unless factor
 
       blended.map do |player|
-        last_season_games.key?(player.player_id) ? player : player.dup.tap { it.projected_points = player.projected_points * factor }
+        next player if last_season_games.key?(player.player_id) || !player.projected_points.positive?
+
+        player.dup.tap { it.projected_points = player.projected_points * factor }
       end
     end
 

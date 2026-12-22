@@ -196,6 +196,13 @@ RSpec.describe DraftTools::ValueBoard do
       expect(rows.values_at(1, 2, 3).map(&:projected_points)).to eq([100.0, 100.0, 50.0]) # 3 has no line
     end
 
+    it "refuses a discount factor outside 0 to 1, and never raises a negative player's points" do
+      expect { described_class.new(league("F" => 1), availability: {unproven: 5}) }.to raise_error(ArgumentError, /between 0 and 1/)
+      board = described_class.new(league("F" => 1), availability: {unproven: 0.5})
+      rows = by_id(board.build([player(1, -10), player(2, 10)], eligibility: {1 => %w[C F], 2 => %w[C F]}, last_season_games: {9 => 50.0}))
+      expect(rows[1].projected_points).to eq(-10.0)
+    end
+
     it "leaves points alone without the option, and when last season could not be read" do
       eligibility = {1 => %w[C F]}
       plain = by_id(described_class.new(league("F" => 1)).build([player(1, 100)], eligibility: eligibility, last_season_games: {2 => 60.0}))

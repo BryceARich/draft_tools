@@ -57,6 +57,7 @@ Variants tried on the same data: a factor of 0.25 is the same as 0.5 (4959 again
 
 ## Consequences
 
+- The factor is applied after the per-position calibration, to positive points only, and a line without the games stat counts as no line. The numbers above were measured with exactly this code (re-run after code review: identical). If last season can't be read, nothing is discounted.
 - Hockey only: football has no equivalent evidence, and the option is not passed for it.
 - The factor was chosen on the same 76 team-seasons it is measured on; both periods and both rooms improve, but it is a single fit. Use it with the first live drafts in mind.
 - A player with no stats line who does play (a real rookie) is discounted too; on the real picks that group averages 75.5 points, so the board will under-draft some of them.

@@ -161,14 +161,15 @@ module DraftTools
         [board, eligibility, value_board, projected_lines, past]
       end
 
-      # A season's actual stat lines, by start year; none for a season ESPN doesn't keep.
-      # Games each player played the season before (+nil+ for a player with no line), for the availability
-      # option; empty if the season could not be read.
+      # Games each player played the season before, for the availability option. A player with no line, or
+      # a line without the games stat, is left out and counts as unproven; the result is empty if the season
+      # could not be read, and the option then does nothing.
       def last_season_games(lines, game)
         stat = GAMES_PLAYED_STAT.fetch(game)
-        (lines || []).to_h { [it.player_id, it.stats[stat].to_f] }
+        (lines || []).filter_map { [it.player_id, it.stats[stat].to_f] if it.stats.key?(stat) }.to_h
       end
 
+      # A season's actual stat lines, by start year; none for a season ESPN doesn't keep.
       def season_lines(pool, start)
         pool.actual_stats(seasons: [start])
       rescue SportsIngest::NotFound
