@@ -181,6 +181,17 @@ RSpec.describe DraftTools::Backtest do
       expect(team2(:earliest)).to eq([3, 4])
     end
 
+    it "takes a player of the kind it was after with +:position+" do
+      # Team 2 wanted centre 1, so it takes the best centre left (2), then its real pick 4.
+      expect(team2(:position)).to eq([2, 4])
+      # A team that wanted a defenceman and lost him takes a defenceman, not the better centre.
+      d_first = [Line.new(4, 60.0, 150.0), Line.new(1, 50.0, 300.0), Line.new(2, 40.0, 280.0), Line.new(5, 20.0, 140.0)]
+      swapped = [Pick.new(1, 1, 3), Pick.new(2, 2, 4), Pick.new(3, 2, 1), Pick.new(4, 1, 2)]
+      bt = described_class.new(picks: swapped, board: d_first, eligibility: eligibility, points: points,
+        starting_slots: {"C" => 1, "D" => 1}, flex: {}, displaced: :position)
+      expect(bt.run(1 => :ours).fetch(2).map(&:player_id).first).to eq(5) # ours took 4; team 2 wanted him
+    end
+
     it "rejects an unknown rule" do
       expect { team2(:nope) }.to raise_error(ArgumentError, /unknown displaced rule/)
     end

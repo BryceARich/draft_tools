@@ -26,7 +26,7 @@ module DraftTools
     STRATEGIES = %i[real ours best_overall highest_drafted].freeze
 
     # What a team does when its real pick has been taken by another team's replayed strategy.
-    DISPLACED_RULES = %i[board projection earliest].freeze
+    DISPLACED_RULES = %i[board projection position earliest].freeze
 
     # The share of a full season a player must play to count as healthy in the +healthy+ totals (ADR 0045).
     HEALTHY_SHARE = 0.8
@@ -80,7 +80,9 @@ module DraftTools
     #   strategy takes a player whose every limited position is full.
     # @param displaced [Symbol] what a team does when its real pick was taken by a team trying another
     #   strategy: +:board+ (the default) takes our board's best player for a slot it needs, as +:ours+
-    #   does; +:projection+ the best blended projection; +:earliest+ the earliest drafted player left,
+    #   does; +:projection+ the best blended projection; +:position+ the board's best player of the kind it
+    #   was after (a goalie for a goalie), as a person who wanted a goalie this turn still takes one;
+    #   +:earliest+ the earliest drafted player left,
     #   which is how earlier versions replayed it and cascades through the later picks (ADR 0051)
     # @raise [ArgumentError] for an unknown rule
     def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
@@ -216,7 +218,7 @@ module DraftTools
     def choose(strategy, pick, taken, rosters)
       roster = rosters[pick.team_id]
       case strategy
-      when :real then taken[pick.player_id] ? displaced_choice(taken, roster) : pick.player_id
+      when :real then taken[pick.player_id] ? displaced_choice(pick, taken, roster) : pick.player_id
       when :ours then best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
       when :best_overall
         full = full_check(roster)
@@ -254,8 +256,9 @@ module DraftTools
     end
 
     # A team's pick when its real one is gone; see the +displaced+ rule.
-    def displaced_choice(taken, roster)
+    def displaced_choice(pick, taken, roster)
       case @displaced
+      when :position then same_kind_choice(pick.player_id, taken, roster)
       when :board then best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
       when :projection
         full = full_check(roster)
@@ -263,6 +266,24 @@ module DraftTools
           highest_drafted(taken, roster)
       else highest_drafted(taken, roster)
       end
+    end
+
+    # The board's best player of the kind the team was after (a goalie for a goalie, a defenseman for a
+    # defenseman, a forward for any forward), else the board's best for a slot it needs.
+    def same_kind_choice(wanted, taken, roster)
+      kind = kind_of(wanted)
+      full = full_check(roster)
+      id = @board.reject { taken[it.player_id] || full.call(it.player_id) || (kind_of(it.player_id) & kind).empty? }
+        .max_by(&:value)&.player_id
+      id || best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
+    end
+
+    # The positions that count as the same kind as a player's: his own, and the smallest flex group
+    # (+F+ for a centre) that holds one of them.
+    def kind_of(id)
+      own = positions_of(id)
+      group = @flex.values.select { |takes| (takes & own).any? }.min_by(&:size) || []
+      own | group
     end
 
     def highest_drafted(taken, roster = [])
