@@ -166,7 +166,7 @@ module DraftTools
       # could not be read, and the option then does nothing.
       def seen_players(past, game)
         stat = GAMES_PLAYED_STAT.fetch(game)
-        scope = @board_options.dig(:availability, :seen_in) || :last_season
+        scope = @board_options.dig(:availability, :seen_in)
         lines = (scope == :history) ? past.flatten : Array(past.last)
         lines.select { it.stats[stat].to_f.positive? }.to_set(&:player_id)
       end

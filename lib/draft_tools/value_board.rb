@@ -112,6 +112,11 @@ module DraftTools
     #   @return [Integer]
     GoalieSeason = Struct.new(:player_id, :season, :teams, :games_played, keyword_init: true)
 
+    # The keys {#initialize}'s +availability:+ takes.
+    AVAILABILITY_KEYS = %i[unproven seen_in].freeze
+    # The seasons +availability:+'s +:seen_in+ may look at.
+    AVAILABILITY_SEEN_IN = %i[last_season history].freeze
+
     # A built board.
     #
     # @!attribute [r] rows
@@ -128,8 +133,6 @@ module DraftTools
     #     it isn't, check the pool first
     # @!attribute [r] inputs
     #   @return [Inputs] the seasons and projection the blended numbers came from
-    AVAILABILITY_KEYS = %i[unproven seen_in].freeze
-
     # @!attribute [r] unproven
     #   @return [Array<Integer>] IDs of players whose points the +availability:+ option cut, empty without it
     Result = Struct.new(:rows, :replacement, :taken, :unplaced, :exhausted, :inputs, :unproven, keyword_init: true)
@@ -186,8 +189,9 @@ module DraftTools
     #   fitted defaults, +nil+ (the default here) for none
     # @param availability [Hash{Symbol => Numeric}, nil] what to do with a player the board cannot expect to play,
     #   known at draft time from the season before (ADR 0074): +:unproven+ multiplies the points of a player
-    #   who has not played in the seasons it looks at, as +{unproven: 0.5}+ (a number from 0 to 1; +:seen_in+
-    #   is +:last_season+ or +:history+, read by {Web::ReviewSource}, which decides who counts as seen);
+    #   who has not played in the seasons it looks at, as +{unproven: 0.5, seen_in: :history}+ (a number from 0 to 1;
+    #   +:seen_in+ is required: +:history+ cuts only a player with no game in the three seasons before, +:last_season+
+    #   also one who missed just last year, which ADR 0041 argues against; {Web::ReviewSource} decides who counts as seen);
     #   applied after calibration, to positive points only; +nil+ (the default here) for none. It does
     #   nothing when +build+ is given no +seen+ (a season ESPN doesn't keep).
     # @raise [ArgumentError] for an unknown game, no teams, or no starting slots
@@ -213,6 +217,10 @@ module DraftTools
         unknown = availability.keys - AVAILABILITY_KEYS
         raise ArgumentError, "unknown availability option #{unknown.first.inspect}" if unknown.any?
         raise ArgumentError, "availability[:unproven] must be between 0 and 1" unless (0..1).cover?(availability.fetch(:unproven, 1))
+        unless AVAILABILITY_SEEN_IN.include?(availability[:seen_in])
+          raise ArgumentError, "availability[:seen_in] must be one of #{AVAILABILITY_SEEN_IN.join(", ")}, so the choice is explicit " \
+            "(:last_season also cuts a veteran who missed a year; ADR 0041, ADR 0074); got #{availability[:seen_in].inspect}"
+        end
       end
     end
 

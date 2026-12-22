@@ -191,7 +191,7 @@ RSpec.describe DraftTools::ValueBoard do
     it "scales the points of a player with no line last season, and leaves one who played alone" do
       eligibility = {1 => %w[C F], 2 => %w[C F], 3 => %w[C F]}
       players = (1..3).map { player(it, 100) }
-      board = described_class.new(league("F" => 2), availability: {unproven: 0.5})
+      board = described_class.new(league("F" => 2), availability: {unproven: 0.5, seen_in: :last_season})
       rows = by_id(board.build(players, eligibility: eligibility, seen: Set[1, 2]))
       expect(board.build(players, eligibility: eligibility, seen: Set[1, 2]).unproven).to eq([3])
       expect(rows.values_at(1, 2, 3).map(&:projected_points)).to eq([100.0, 100.0, 50.0]) # 3 has no line
@@ -200,7 +200,10 @@ RSpec.describe DraftTools::ValueBoard do
     it "refuses a discount factor outside 0 to 1, and never raises a negative player's points" do
       expect { described_class.new(league("F" => 1), availability: {unproven: 5}) }.to raise_error(ArgumentError, /between 0 and 1/)
       expect { described_class.new(league("F" => 1), availability: {unprovn: 0.5}) }.to raise_error(ArgumentError, /unknown availability/)
-      board = described_class.new(league("F" => 1), availability: {unproven: 0.5})
+      [{unproven: 0.5}, {unproven: 0.5, seen_in: "history"}, {unproven: 0.5, seen_in: :histroy}].each do |option|
+        expect { described_class.new(league("F" => 1), availability: option) }.to raise_error(ArgumentError, /seen_in\] must be one of/)
+      end
+      board = described_class.new(league("F" => 1), availability: {unproven: 0.5, seen_in: :last_season})
       rows = by_id(board.build([player(1, -10), player(2, 10)], eligibility: {1 => %w[C F], 2 => %w[C F]}, seen: Set[9]))
       expect(rows[1].projected_points).to eq(-10.0)
     end
@@ -209,7 +212,7 @@ RSpec.describe DraftTools::ValueBoard do
       eligibility = {1 => %w[C F]}
       plain = by_id(described_class.new(league("F" => 1)).build([player(1, 100)], eligibility: eligibility, seen: Set[2]))
       expect(plain[1].projected_points).to eq(100.0)
-      blind = described_class.new(league("F" => 1), availability: {unproven: 0.5})
+      blind = described_class.new(league("F" => 1), availability: {unproven: 0.5, seen_in: :last_season})
       expect(by_id(blind.build([player(1, 100)], eligibility: eligibility, seen: Set.new))[1].projected_points).to eq(100.0)
     end
 
