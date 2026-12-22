@@ -79,7 +79,7 @@
                   <% col.players.each do |player| %>
                     <li>
                       <span class="pname"><%= player.name %></span>
-                      <span class="num"><%= format("%.0f", player.projected_points) %> / <strong><%= format("%.0f", player.value) %></strong></span>
+                      <span class="num"><span title="Projected fantasy points for the season"><%= format("%.0f", player.projected_points) %> pts</span> · <strong title="Value: points above a replacement-level player at the position"><%= format("%+.0f", player.value) %> value</strong></span>
                       <% unless draft.done? %><form method="post" action="<%= draft_board_path(game, league, "pick") %>" class="inline"><%== keep_fields %><input type="hidden" name="player_id" value="<%= player.player_id %>"><button>Take</button></form><% end %>
                     </li>
                   <% end %>
@@ -87,7 +87,7 @@
               </div>
             <% end %>
           </div>
-          <p class="empty">Each player shows projection / value. Columns are ordered by their best player's value.</p>
+          <p class="empty"><strong>pts</strong> is the player's projected fantasy points for the season. <strong>value</strong> is those points above what a replacement-level player at the position would score, so a bigger value is a bigger gain over waiting. The column with the best top value comes first.</p>
         <% else %>
 
         <% pool = draft.available %>
