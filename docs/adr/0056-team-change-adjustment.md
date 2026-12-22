@@ -1,6 +1,6 @@
 # 0056. Adjust projections for a team change
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-22
 - **Issue:** #56
 
@@ -31,6 +31,18 @@ Test a team-change discount as an option, not a default, and keep it only if it 
 1. **A mover discount.** Add an optional discount for a player whose latest-season team differs from his projected team (ESPN's `pro_team_id` per season), forwards and goalies only, set at half the fitted gap (about -15 points) because the full gap barely helps held out and the last season's was a third of it. Off by default.
 2. **The backtest decides.** Run it on the same 10 league-seasons as ADR 0051, with the weights fitted on 2022-24 and checked on 2025-26, and report the real-room and same-room pick totals. Keep it only if both periods improve (the bar used for the drafting shape and the goalie weights); otherwise leave it as an unmerged option, as the maintainer asked.
 3. **Line placement and team trends** stay a later step: they need new data, so open a `sports_ingest` consumer request only if item 2 shows the move matters in the backtest.
+
+## Results
+
+The maintainer approved testing the discount (2026-12-22). Built as `ValueBoard.new(mover_discount:)`, off by default, and run on the same 76 team-seasons (45 in 2022-24, 31 in 2025-26), our board's pick total per team-season:
+
+| Discount | Real room | 2022-24 change | 2025-26 change | Same room | 2022-24 change | 2025-26 change |
+|---|---|---|---|---|---|---|
+| Before (none) | 4768.0 | | | 4670.2 | | |
+| Half-size (-15) | 4764.0 | -31.8 | +36.3 | 4677.9 | +5.2 | +11.5 |
+| Full-size (-30) | 4793.6 | -9.8 | +76.8 | 4673.2 | +7.8 | -3.9 |
+
+**Not kept as a default.** The bar was a higher pick total in both periods. In the real room both sizes lose on 2022-24 and win on 2025-26, so the sign flips; in the same room the half-size improves both periods but by 0.2%. It is a wash at this sample size, as the 2% error improvement suggested. The option stays in the code, off, for combining (PR 70).
 
 ## Alternatives considered
 
