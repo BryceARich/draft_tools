@@ -26,7 +26,7 @@ module DraftTools
     STRATEGIES = %i[real ours best_overall highest_drafted].freeze
 
     # What a team does when its real pick has been taken by another team's replayed strategy.
-    DISPLACED_RULES = %i[board projection position earliest].freeze
+    DISPLACED_RULES = %i[board projection earliest].freeze
 
     # The share of a full season a player must play to count as healthy in the +healthy+ totals (ADR 0045).
     HEALTHY_SHARE = 0.8
@@ -78,18 +78,21 @@ module DraftTools
     # @param position_limits [Hash{String => Integer}] position => most players a roster may hold,
     #   counting keepers (+settings[:position_limits]+); a position missing or at 0 is unlimited. No
     #   strategy takes a player whose every limited position is full.
-    # @param displaced [Symbol] what a team does when its real pick was taken by a team trying another
-    #   strategy: +:board+ (the default) takes our board's best player for a slot it needs, as +:ours+
-    #   does; +:projection+ the best blended projection; +:position+ the board's best player of the kind it
-    #   was after (a goalie for a goalie, a forward for a forward, as hockey's flex slots group them), as a
-    #   person who wanted a goalie this turn still takes one; +:earliest+ the earliest drafted player
-    #   left, which is how earlier versions replayed it and cascades through the later picks (ADR 0051)
+    # @param displaced [Symbol] how a team whose real pick was taken by another team's replayed strategy
+    #   ranks what is left: +:board+ (the default) our board's best player for a slot it needs, as +:ours+
+    #   does; +:projection+ the best blended projection; +:earliest+ the earliest drafted player, which is
+    #   how earlier versions replayed it and cascades through the later picks (ADR 0051)
+    # @param same_kind [Boolean] restrict that choice to the kind of player the team was after, as a person
+    #   who wanted a goalie this turn still takes one (a goalie for a goalie, a defenseman for a
+    #   defenseman, any forward for a forward, as hockey's flex slots group them); if none of that kind is
+    #   left the restriction is dropped. It combines with any +displaced+ ranking.
     # @raise [ArgumentError] for an unknown rule
     def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
-      games: {}, season_games: nil, position_limits: {}, displaced: :board)
+      games: {}, season_games: nil, position_limits: {}, displaced: :board, same_kind: false)
       raise ArgumentError, "unknown displaced rule #{displaced.inspect}" unless DISPLACED_RULES.include?(displaced)
 
       @displaced = displaced
+      @same_kind = same_kind
       @limits = position_limits.to_h { |pos, limit| [pos.to_s, limit.to_i] }.select { |_, limit| limit.positive? }
       @games = games
       @season_games = season_games
@@ -255,27 +258,22 @@ module DraftTools
       end
     end
 
-    # A team's pick when its real one is gone; see the +displaced+ rule.
+    # A team's pick when its real one is gone; see +displaced+ and +same_kind+.
     def displaced_choice(pick, taken, roster)
-      case @displaced
-      when :position then same_kind_choice(pick.player_id, taken, roster)
-      when :board then best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
-      when :projection
-        full = full_check(roster)
-        @board.reject { taken[it.player_id] || full.call(it.player_id) }.max_by(&:projected_points)&.player_id ||
-          highest_drafted(taken, roster)
-      else highest_drafted(taken, roster)
-      end
-    end
-
-    # The board's best player of the kind the team was after (a goalie for a goalie, a defenseman for a
-    # defenseman, a forward for any forward), else the board's best for a slot it needs.
-    def same_kind_choice(wanted, taken, roster)
-      kind = kind_of(wanted)
       full = full_check(roster)
-      id = @board.reject { taken[it.player_id] || full.call(it.player_id) || (kind && (kind_of(it.player_id).to_a & kind).empty?) }
-        .max_by(&:value)&.player_id
-      id || best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
+      kind = kind_of(pick.player_id) if @same_kind
+      fits = ->(id) { !taken[id] && !full.call(id) }
+      pool = @board.select { fits.call(it.player_id) && (kind.nil? || (kind_of(it.player_id).to_a & kind).any?) }
+      pool = @board.select { fits.call(it.player_id) } if pool.empty? # none of that kind left
+      case @displaced
+      when :projection then pool.max_by(&:projected_points)&.player_id
+      when :earliest
+        ids = pool.to_h { [it.player_id, true] }
+        @drafted_rank.select { |id, _| ids[id] }.min_by { |_, rank| rank }&.first || pool.max_by(&:value)&.player_id
+      else
+        open = open_slots(roster)
+        (pool.select { (open & Array(@eligibility[it.player_id])).any? }.max_by(&:value) || pool.max_by(&:value))&.player_id
+      end || highest_drafted(taken, roster)
     end
 
     # The positions that count as the same kind as a player's: his own, and any position that sits in

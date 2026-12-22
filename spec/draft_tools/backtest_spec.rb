@@ -181,26 +181,45 @@ RSpec.describe DraftTools::Backtest do
       expect(team2(:earliest)).to eq([3, 4])
     end
 
-    it "takes a player of the kind it was after with +:position+" do
-      # Team 2 wanted centre 1, so it takes the best centre left (2), then its real pick 4.
-      expect(team2(:position)).to eq([2, 4])
-      # A team that wanted a defenceman and lost him takes a defenceman, not the better centre.
-      d_first = [Line.new(4, 60.0, 150.0), Line.new(1, 50.0, 300.0), Line.new(2, 40.0, 280.0), Line.new(5, 20.0, 140.0)]
-      swapped = [Pick.new(1, 1, 3), Pick.new(2, 2, 4), Pick.new(3, 2, 1), Pick.new(4, 1, 2)]
-      bt = described_class.new(picks: swapped, board: d_first, eligibility: eligibility, points: points,
-        starting_slots: {"C" => 1, "D" => 1}, flex: {}, displaced: :position)
-      expect(bt.run(1 => :ours).fetch(2).map(&:player_id).first).to eq(5) # ours took 4; team 2 wanted him
+    describe "same_kind" do
+      # Team 1 (ours) takes the defenceman 4 first (best value), so team 2 loses the one it wanted.
+      let(:d_first) { [Line.new(4, 60.0, 150.0), Line.new(1, 50.0, 300.0), Line.new(2, 40.0, 280.0), Line.new(5, 20.0, 140.0)] }
+      let(:swapped) { [Pick.new(1, 1, 3), Pick.new(2, 2, 4), Pick.new(3, 2, 1), Pick.new(4, 1, 2)] }
+
+      def second_team(displaced:, same_kind:)
+        described_class.new(picks: swapped, board: d_first, eligibility: eligibility, points: points,
+          starting_slots: {"C" => 1, "D" => 1}, flex: {}, displaced: displaced, same_kind: same_kind)
+          .run(1 => :ours).fetch(2).map(&:player_id).first
+      end
+
+      it "takes a defenceman for a lost defenceman, with each ranking" do
+        expect(second_team(displaced: :board, same_kind: true)).to eq(5)
+        expect(second_team(displaced: :projection, same_kind: true)).to eq(5)
+        expect(second_team(displaced: :earliest, same_kind: true)).to eq(5)
+      end
+
+      it "takes what the ranking says without it" do
+        expect(second_team(displaced: :board, same_kind: false)).to eq(1) # the best need left, a centre
+        expect(second_team(displaced: :projection, same_kind: false)).to eq(1)
+        expect(second_team(displaced: :earliest, same_kind: false)).to eq(1) # earliest drafted left
+      end
+
+      it "drops the restriction when none of that kind is left" do
+        only_c = [Line.new(4, 60.0, 150.0), Line.new(2, 40.0, 280.0)]
+        bt = described_class.new(picks: [Pick.new(1, 1, 3), Pick.new(2, 2, 4), Pick.new(3, 2, 1), Pick.new(4, 1, 2)],
+          board: only_c, eligibility: eligibility, points: points, starting_slots: {"C" => 1, "D" => 1}, flex: {},
+          same_kind: true)
+        expect(bt.run(1 => :ours).fetch(2).map(&:player_id).first).to eq(2)
+      end
     end
 
     it "keeps a defenseman a defenseman and lets a forward be any forward, with hockey's own flex slots" do
       e = {1 => %w[C F UTIL], 2 => %w[LW F UTIL], 3 => %w[D UTIL], 4 => %w[D UTIL]}
       b = [Line.new(3, 60.0, 150.0), Line.new(1, 50.0, 300.0), Line.new(2, 40.0, 280.0), Line.new(4, 20.0, 140.0)]
-      # Team 1 (ours) takes the defenceman 3 first, so team 2 loses the one it wanted.
       pks = [Pick.new(1, 1, 3), Pick.new(2, 2, 3), Pick.new(3, 3, 1), Pick.new(4, 1, 1), Pick.new(5, 2, 4), Pick.new(6, 3, 2)]
       bt = described_class.new(picks: pks, board: b, eligibility: e, points: {}, starting_slots: {"D" => 1, "F" => 1},
-        displaced: :position)
-      run = bt.run(1 => :ours)
-      expect(run.fetch(2).first.player_id).to eq(4) # a defenceman, though centre 1 and wing 2 are better
+        same_kind: true)
+      expect(bt.run(1 => :ours).fetch(2).first.player_id).to eq(4) # a defenceman, though centre 1 and wing 2 are better
     end
 
     it "treats a wanted player with no position as any kind" do
@@ -208,9 +227,7 @@ RSpec.describe DraftTools::Backtest do
       b = [Line.new(1, 50.0, 10.0), Line.new(2, 40.0, 200.0), Line.new(3, 30.0, 150.0)]
       pks = [Pick.new(1, 1, 2), Pick.new(2, 2, 1), Pick.new(3, 1, 3)]
       bt = described_class.new(picks: pks, board: b, eligibility: e, points: {}, starting_slots: {"G" => 1},
-        flex: {}, displaced: :position)
-      # Team 1 (ours) takes player 1 (best value) at pick 1, so team 2 loses the player it wanted, who plays no
-      # position: it takes the board's best left (2).
+        flex: {}, same_kind: true)
       expect(bt.run(1 => :ours).fetch(2).first.player_id).to eq(2)
     end
 
