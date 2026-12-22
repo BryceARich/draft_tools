@@ -7,10 +7,10 @@
   <% else %>
     <p class="lead">Each team's picks replayed one team at a time, everyone else drafting as they did (a team whose real pick was taken takes our board's best player left), scored by <%= season_label(game, season) %> points. Keepers are never scored.</p>
     <table class="picks">
-      <thead><tr><th scope="col">Strategy</th><th scope="col" class="num">League points</th><th scope="col" class="num" title="Players who played under 80% of a full season left out">Without missed time</th></tr></thead>
+      <thead><tr><th scope="col">Strategy</th><th scope="col" class="num">League points</th><th scope="col" class="num" title="Players who played under 80% of a full season left out">Without missed time</th><th scope="col" class="num" title="The best lineup from the picks under the league's starting slots">Best lineup</th></tr></thead>
       <tbody>
         <% DraftTools::Web::BacktestReport::STRATEGIES.each do |key, label| %>
-          <tr><td><%= label %></td><td class="num"><%= format("%.1f", report.summary[:totals].fetch(key)) %></td><td class="num"><%= format("%.1f", report.healthy_summary[:totals].fetch(key)) %></td></tr>
+          <tr><td><%= label %></td><td class="num"><%= format("%.1f", report.summary[:totals].fetch(key)) %></td><td class="num"><%= format("%.1f", report.healthy_summary[:totals].fetch(key)) %></td><td class="num"><%= format("%.1f", report.lineup_summary[:totals].fetch(key)) %></td></tr>
         <% end %>
       </tbody>
     </table>

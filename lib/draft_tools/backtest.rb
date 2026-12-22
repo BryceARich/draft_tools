@@ -184,6 +184,27 @@ module DraftTools
       choices.sum(&:points)
     end
 
+    # The points of a team's best lineup from its picks, keepers left out: each position slot takes the
+    # best players eligible for it, then each flex slot (+F+, +UTIL+) the best left who fit, so a bench
+    # player counts only as much as he would have played (ADR 0051).
+    #
+    # @param choices [Array<Choice>]
+    # @param healthy [Boolean] leave out players who missed time ({#healthy?})
+    # @return [Float]
+    # @example
+    #   backtest.lineup_total(backtest.run(:ours).fetch(team_id))
+    def lineup_total(choices, healthy: false)
+      choices = choices.reject(&:keeper)
+      choices = choices.select { healthy?(it.player_id) } if healthy
+      left = choices.sort_by { -it.points }
+      flex = @slots.keys.select { @flex.key?(it) }.sort_by { @flex.fetch(it).size }
+      (@slots.keys - flex + flex).sum do |slot|
+        taken = left.select { fits_slot?(it.player_id, slot) }.first(@slots.fetch(slot))
+        left -= taken
+        taken.sum(&:points)
+      end
+    end
+
     # Whether a player played enough of the season to count as healthy; true when games aren't known.
     #
     # @param player_id [Integer]
@@ -202,10 +223,12 @@ module DraftTools
     # @param strategies [Array<Symbol>] to compare, such as +%i[real ours highest_drafted]+
     # @param opponents [Symbol] what every other team does: +:real+, or any strategy
     # @param healthy [Boolean] leave out players who missed time ({#healthy?})
+    # @param lineup [Boolean] score each team's best lineup ({#lineup_total}) instead of its pick total
     # @return [Hash] +:totals+ strategy => league total, +:by_team+ strategy => team ID => total
-    def league_summary(strategies, opponents: :real, healthy: false)
+    def league_summary(strategies, opponents: :real, healthy: false, lineup: false)
+      score = lineup ? method(:lineup_total) : method(:total)
       by_team = strategies.to_h do |strategy|
-        [strategy, team_ids.to_h { |id| [id, total(run(team_ids.to_h { [it, opponents] }.merge(id => strategy)).fetch(id, []), healthy: healthy)] }]
+        [strategy, team_ids.to_h { |id| [id, score.call(run(team_ids.to_h { [it, opponents] }.merge(id => strategy)).fetch(id, []), healthy: healthy)] }]
       end
       {totals: by_team.transform_values { it.values.sum }, by_team: by_team}
     end
@@ -275,6 +298,13 @@ module DraftTools
 
     # The positions a player counts toward, from his eligible slots: ESPN also lists the bench, injured
     # reserve and flex slots (+F+, +UTIL+, +FLEX+) he can sit in, which are not positions and have no limit.
+    # Whether a player can fill a lineup slot: a position he plays, or a flex slot that takes one of his
+    # positions (ESPN also lists the flex slots a skater fits in his eligibility).
+    def fits_slot?(id, slot)
+      slots = Array(@eligibility[id])
+      slots.include?(slot) || (@flex.key?(slot) && (@flex.fetch(slot) & slots).any?)
+    end
+
     def positions_of(id)
       Array(@eligibility[id]) - [ValueBoard::BENCH, ValueBoard::INJURED_RESERVE, "UTIL"] - @flex.keys
     end

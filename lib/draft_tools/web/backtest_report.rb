@@ -38,6 +38,12 @@ module DraftTools
         @same_room_summary ||= @backtest.league_summary(%i[real ours], opponents: :ours)
       end
 
+      # @return [Hash] as {#summary}, scoring each team's best lineup ({Backtest#lineup_total}) instead
+      #   of its pick total, so a bench player counts only as much as he would have played
+      def lineup_summary
+        @lineup_summary ||= @backtest.league_summary(STRATEGIES.keys, lineup: true)
+      end
+
       # @return [Hash] as {#summary}, leaving out players who missed time (under 80% of a full season)
       def healthy_summary
         @healthy_summary ||= @backtest.league_summary(STRATEGIES.keys, healthy: true)

@@ -236,6 +236,34 @@ RSpec.describe DraftTools::Backtest do
     end
   end
 
+  describe "best lineup" do
+    # Team 1 holds centres 1 and 2 and defence 4; the league starts one D and one flex F that takes a centre.
+    let(:lineup_picks) { [Pick.new(1, 1, 1), Pick.new(2, 1, 2), Pick.new(3, 1, 4), Pick.new(4, 2, 3)] }
+    let(:lineup_eligibility) { {1 => %w[C F], 2 => %w[C F], 3 => %w[C F], 4 => %w[D], 5 => %w[D], 6 => %w[D]} }
+    let(:lineup_bt) do
+      described_class.new(picks: lineup_picks, board: board, eligibility: lineup_eligibility, points: points,
+        starting_slots: {"D" => 1, "F" => 1}, flex: {"F" => %w[C]})
+    end
+
+    it "counts only the players who would start: the position slot, then the flex slot" do
+      run = lineup_bt.run(:real)
+      expect(lineup_bt.total(run.fetch(1))).to eq(730.0)
+      expect(lineup_bt.lineup_total(run.fetch(1))).to eq(450.0) # D 150 + the better centre 300
+    end
+
+    it "leaves keepers out" do
+      kept = [Pick.new(1, 1, 1, true), Pick.new(2, 1, 2), Pick.new(3, 1, 4), Pick.new(4, 2, 3)]
+      bt = described_class.new(picks: kept, board: board, eligibility: lineup_eligibility, points: points,
+        starting_slots: {"D" => 1, "F" => 1}, flex: {"F" => %w[C]})
+      expect(bt.lineup_total(bt.run(:real).fetch(1))).to eq(430.0) # D 150 + centre 280
+    end
+
+    it "is part of a league summary on request" do
+      summary = lineup_bt.league_summary(%i[real], lineup: true)
+      expect(summary[:by_team][:real][1]).to eq(450.0)
+    end
+  end
+
   it "rejects an unknown strategy" do
     expect { backtest.run(:magic) }.to raise_error(ArgumentError)
   end
