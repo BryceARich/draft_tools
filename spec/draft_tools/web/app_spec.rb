@@ -382,10 +382,9 @@ RSpec.describe DraftTools::Web::App, "backtest page" do
       "Best for each open slot", "Talo Venrick")
   end
 
-  it "shows each strategy's best lineup beside its pick total" do
+  it "leaves the best lineup off a hockey backtest, which is judged on the pick total" do
     get "/leagues/hockey/#{league_id}/backtest"
-    expect(last_response.body).to include("Best lineup")
-    expect(last_response.body).to match(/<td class="num">3538\.1<\/td>/) # the real picks' lineup, below their pick total
+    expect(last_response.body).not_to include("Best lineup")
   end
 
   it "shows the real picks and our board in the same room" do
