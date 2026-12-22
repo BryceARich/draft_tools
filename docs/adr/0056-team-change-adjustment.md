@@ -44,6 +44,25 @@ The maintainer approved testing the discount (2026-12-22). Built as `ValueBoard.
 
 **Not kept as a default.** The bar was a higher pick total in both periods. In the real room both sizes lose on 2022-24 and win on 2025-26, so the sign flips; in the same room the half-size improves both periods but by 0.2%. It is a wash at this sample size, as the 2% error improvement suggested. The option stays in the code, off, for combining (PR 70).
 
+## Does the new team matter? (follow-up look, 2026-12-22)
+
+The maintainer asked whether moves to good teams are rewarded and moves to bad teams hurt, and whether a mover can be compared with his line mates before and after. One league, 224 movers among the top 300 projected players, 2022-2026. "Gap vs stayers" is points less projection, minus the same measure for players who stayed (same season and position group). "Strength" is the new team's fantasy points from its players the season before, split into thirds within a season.
+
+| Group | Movers | Gap vs stayers |
+|---|---|---|
+| All movers | 224 | -25.9 |
+| Forwards, new team weak / middle / strong | 51 / 45 / 54 | -37.0 / -17.3 / -36.7 |
+| Defensemen, new team weak / middle / strong | 13 / 10 / 16 | -15.7 / +5.7 / -11.6 |
+| Goalies, new team weak / middle / strong | 15 / 9 / 11 | -20.8 / -47.2 / -7.5 |
+| Forwards and goalies, moved to a stronger team | 85 | -34.9 |
+| Forwards and goalies, moved to a weaker team | 100 | -25.0 |
+| Forwards and goalies, new team improving | 117 | -30.8 |
+| Forwards and goalies, new team declining | 68 | -27.5 |
+
+- **No reward for a good team.** Movers lose ground whatever the new team's strength, and the strong-team forwards do no better than the weak-team ones. Moving to a stronger team is, if anything, a little worse (-35 against -25), in both 2022-24 (-34 against -25) and 2025-26 (-39 against -25). The groups are small and the middle third is noisy, so this is "no pattern", not a finding.
+- **Line mates cannot be tested.** sports_ingest has game logs and season totals but no shift or line data, so there is no way to name a mover's primary line mates. The team's offence level above is the stand-in, and it shows nothing.
+- **Verdict:** a feature keyed on the new team's strength or trend is not worth building. A line-mate feature would need a line-combination source (the free NHL shift charts, or a paid one) and is only worth that if the maintainer wants to pursue the mover gap further. The flat half-size discount (PR 70) stays an option.
+
 ## Alternatives considered
 
 - **Skip it.** The effect on the error is 2% and the late-round gap is mostly explained already (ADR 0051). Cheapest, but leaves a systematic, consistent bias on about 17% of the pool.
