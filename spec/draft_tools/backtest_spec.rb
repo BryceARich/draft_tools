@@ -327,4 +327,61 @@ RSpec.describe DraftTools::Backtest, "totals without missed time" do
       expect { shaped([:nope], {"C" => 1}) }.to raise_error(ArgumentError, /drafting shape/)
     end
   end
+
+  describe "tiers ranking" do
+    # Two centres of nearly equal value and two defensemen, one far better than the other. Team 1 picks
+    # first and fourth, so two picks pass before its turn.
+    let(:tier_eligibility) { {1 => %w[C], 2 => %w[C], 3 => %w[D], 4 => %w[D]} }
+    let(:tier_board) do
+      [Line.new(1, 50.0, 300.0), Line.new(2, 49.0, 299.0), Line.new(3, 40.0, 200.0), Line.new(4, 5.0, 100.0)]
+    end
+    let(:tier_picks) { [Pick.new(1, 1, 1), Pick.new(2, 2, 2), Pick.new(3, 2, 3), Pick.new(4, 1, 4)] }
+
+    def first_pick(ranking)
+      described_class.new(picks: tier_picks, board: tier_board, eligibility: tier_eligibility,
+        points: {1 => 1, 2 => 1, 3 => 1, 4 => 1}, starting_slots: {"C" => 1, "D" => 1}, flex: {}, ranking: ranking)
+        .run(:ours).fetch(1).first.player_id
+    end
+
+    it "takes the best value by default" do
+      expect(first_pick(:value)).to eq(1)
+    end
+
+    it "takes the best player where waiting costs most with +:tiers+, though his value is lower" do
+      expect(first_pick(:tiers)).to eq(3)
+    end
+
+    it "ranks what a displaced team takes by waiting cost with +displaced: :tiers+" do
+      backtest = described_class.new(picks: [Pick.new(1, 1, 1), Pick.new(2, 2, 1), Pick.new(3, 2, 3), Pick.new(4, 1, 4)],
+        board: tier_board, eligibility: tier_eligibility, points: {1 => 1, 2 => 1, 3 => 1, 4 => 1},
+        starting_slots: {"C" => 1, "D" => 1}, flex: {}, displaced: :tiers)
+      run = backtest.run(1 => :ours, 2 => :real)
+      # Team 1's first pick (value ranking would take 1, tiers takes 3), so team 2's real pick of 1 is gone and a
+      # displaced team 2 takes by waiting cost: the defenseman (3 or 4), not the centre it was after.
+      expect(run.fetch(1).first.player_id).to eq(1)
+      expect(run.fetch(2).first.player_id).to eq(2)
+    end
+
+    it "changes nothing unless +:tiers+ is chosen" do
+      args = {picks: tier_picks, board: tier_board, eligibility: tier_eligibility, points: {1 => 1, 2 => 1, 3 => 1, 4 => 1},
+              starting_slots: {"C" => 1, "D" => 1}, flex: {}}
+      plain = described_class.new(**args).run(:ours).transform_values { |choices| choices.map(&:player_id) }
+      expect(described_class.new(**args, ranking: :value).run(:ours).transform_values { |choices| choices.map(&:player_id) }).to eq(plain)
+      expect(described_class.new(**args, displaced: :board).run(1 => :ours, 2 => :real).transform_values { |choices| choices.map(&:player_id) })
+        .to eq(described_class.new(**args).run(1 => :ours, 2 => :real).transform_values { |choices| choices.map(&:player_id) })
+    end
+
+    it "ranks by value when waiting costs nothing, as when a team picks twice running" do
+      backtest = described_class.new(picks: [Pick.new(1, 1, 3), Pick.new(2, 1, 1)], board: tier_board.reverse,
+        eligibility: tier_eligibility, points: {1 => 1, 2 => 1, 3 => 1, 4 => 1}, starting_slots: {"C" => 1, "D" => 1},
+        flex: {}, ranking: :tiers)
+      # No pick passes before its next turn, so every position costs nothing to wait: take the 50-value centre,
+      # not the first position in the board's order (a defenseman here).
+      expect(backtest.run(:ours).fetch(1).first.player_id).to eq(1)
+    end
+
+    it "rejects an unknown ranking" do
+      expect { first_pick(:nope) }.to raise_error(ArgumentError, /ranking/)
+    end
+  end
 end
