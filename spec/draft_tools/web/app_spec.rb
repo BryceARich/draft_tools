@@ -70,6 +70,46 @@ RSpec.describe DraftTools::Web::App do
       expect(page).to include('href="/leagues/hockey/11?season=2026"')
     end
 
+    it "reads ?hockey_season= for hockey only and keeps it on that game's league links" do
+      get "/", hockey_season: "2025"
+      expect(source.seasons).to contain_exactly([:hockey, 2025], [:football, 2026])
+      expect(page).to include('href="/leagues/hockey/11?hockey_season=2025"')
+      expect(page).not_to match(%r{/leagues/football/\d+\?})
+    end
+
+    it "reads ?football_season= for football only" do
+      get "/", football_season: "2024"
+      expect(source.seasons).to contain_exactly([:hockey, 2027], [:football, 2024])
+    end
+
+    it "links the current season and the three before for each game, keeping the other game's pick" do
+      get "/", hockey_season: "2025"
+      %w[2023-24 2024-25 2025-26 2026-27].each { |label| expect(page).to include(label) }
+      expect(page).to include('href="/?hockey_season=2026"')
+      expect(page).to include('aria-current="page">2024-25')
+    end
+
+    it "keeps one game's pick in the other game's season links" do
+      get "/", hockey_season: "2025", football_season: "2024"
+      expect(page).to include('href="/?hockey_season=2025&amp;football_season=2023"')
+      expect(page).to include('href="/?hockey_season=2026&amp;football_season=2024"')
+    end
+
+    it "carries a game's season picked on the list to its league page, review and backtest links" do
+      get "/leagues/hockey/11", hockey_season: "2025"
+      expect(page).to include("/leagues/hockey/11/draft-review?season=2025", "/leagues/hockey/11/backtest?season=2025")
+    end
+
+    it "shows a season outside the choices as the selected one" do
+      get "/", football_season: "2010"
+      expect(page).to include('aria-current="page">2010')
+    end
+
+    it "ignores a game season that isn't a year" do
+      get "/", hockey_season: "<script>"
+      expect(source.seasons).to include([:hockey, 2027])
+    end
+
     it "ignores a ?season= that isn't a year" do
       get "/", season: "<script>"
       expect(source.seasons).to include([:hockey, 2027])
