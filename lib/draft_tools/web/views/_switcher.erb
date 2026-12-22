@@ -2,6 +2,11 @@
   <% sections.each do |section| %>
     <section class="game">
       <h2><%= game_name(section[:game]) %> <span class="season"><%= section[:season] %></span></h2>
+      <p class="seasons" aria-label="<%= game_name(section[:game]) %> season">
+        <% season_choices(section[:game]).each do |season| %>
+          <a href="<%= season_path(section[:game], season) %>"<%== season == section[:season] ? ' aria-current="page"' : "" %>><%= season_label(section[:game], season) %></a>
+        <% end %>
+      </p>
       <% if section[:error] %>
         <div class="error" role="alert"><%== render("_espn_error", locals: {kind: section[:error]}) %></div>
       <% elsif section[:leagues].empty? %>

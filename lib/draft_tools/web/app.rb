@@ -109,10 +109,31 @@ module DraftTools
 
       # @param game [Symbol]
       # @param league [Hash] a league from the source
-      # @return [String] the league page's path, keeping a +?season=+ override
+      # @return [String] the league page's path, keeping the +?hockey_season=+ or +?football_season=+ for
+      #   its game, or else a +?season=+ override
       def league_path(game, league)
         path = "/leagues/#{game}/#{league[:league_id]}"
-        season_param ? "#{path}?season=#{season_param}" : path
+        if game_season_param(game) then "#{path}?#{game}_season=#{game_season_param(game)}"
+        elsif season_param then "#{path}?season=#{season_param}"
+        else path
+        end
+      end
+
+      # @param game [Symbol]
+      # @param season [Integer] ESPN's season ID
+      # @return [String] the leagues page showing +season+ for +game+, the other game's season kept
+      def season_path(game, season)
+        query = GAMES.to_h { |g| ["#{g}_season", game_season_param(g)] }.merge("season" => season_param)
+        query["#{game}_season"] = (season == Season.current(game, opts[:today].call)) ? nil : season
+        "/?#{URI.encode_www_form(query.compact)}"
+      end
+
+      # @param game [Symbol]
+      # @return [Array<Integer>] the seasons the switcher links for +game+: every one from the current season
+      #   back to {Season::FIRST_SEASON}, and the one shown if it is outside them
+      def season_choices(game)
+        current = Season.current(game, opts[:today].call)
+        ((Season::FIRST_SEASON..current).to_a | [season_for(game)]).sort.reverse
       end
 
       # @param game [Symbol]
@@ -128,7 +149,7 @@ module DraftTools
       # @param mine [Boolean] only the user's picks
       # @return [String] the draft review's path
       def review_path(game, league, season: nil, mine: false)
-        query = {"season" => season, "team" => ("mine" if mine)}.compact
+        query = {"season" => season || game_season_param(game), "team" => ("mine" if mine)}.compact
         path = "/leagues/#{game}/#{league[:league_id]}/draft-review"
         query.empty? ? path : "#{path}?#{URI.encode_www_form(query)}"
       end
@@ -137,7 +158,8 @@ module DraftTools
       # @param league [Hash]
       # @return [String] the backtest page's path
       def backtest_path(game, league)
-        "/leagues/#{game}/#{league[:league_id]}/backtest"
+        path = "/leagues/#{game}/#{league[:league_id]}/backtest"
+        game_season_param(game) ? "#{path}?season=#{game_season_param(game)}" : path
       end
 
       private
@@ -231,7 +253,13 @@ module DraftTools
       end
 
       def season_for(game)
-        season_param || Season.current(game, opts[:today].call)
+        game_season_param(game) || season_param || Season.current(game, opts[:today].call)
+      end
+
+      # The +?hockey_season=+ or +?football_season=+ for one game, when it is a year.
+      def game_season_param(game)
+        value = request.params["#{game}_season"].to_s
+        value.to_i if value.match?(/\A[1-9]\d{3}\z/)
       end
 
       def season_param
