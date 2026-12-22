@@ -59,6 +59,27 @@ module DraftTools
         @names.fetch(id) { "ESPN player ##{id}" }
       end
 
+      # Every team's real picks against our board playing that team, in the same room for both (every other
+      # team drafting by our board) and in the real room, by draft position. The maintainer's team is the
+      # hardest case for the board, not the typical one (ADR 0051).
+      #
+      # @return [Array<Hash>] per team, in draft order: +:team_id+, +:position+, +:real+ and +:ours+ in the real
+      #   room, +:same_real+ and +:same_ours+ in the same room
+      def team_rows
+        @team_rows ||= @backtest.draft_positions.sort_by(&:last).map do |id, position|
+          {team_id: id, position: position,
+           real: summary[:by_team].fetch(:real).fetch(id), ours: summary[:by_team].fetch(:ours).fetch(id),
+           same_real: same_room_summary[:by_team].fetch(:real).fetch(id), same_ours: same_room_summary[:by_team].fetch(:ours).fetch(id)}
+        end
+      end
+
+      # @param room [Symbol] +:real+ or +:same+
+      # @return [Integer] how many teams our board beats on pick total in that room
+      def teams_beaten(room)
+        real, ours = (room == :same) ? %i[same_real same_ours] : %i[real ours]
+        team_rows.count { it.fetch(ours).round(1) > it.fetch(real).round(1) }
+      end
+
       # @param id [Integer] team ID
       # @return [String]
       def team(id)
