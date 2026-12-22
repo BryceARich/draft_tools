@@ -13,6 +13,10 @@ module DraftTools
       # The month each game's next season becomes the current one.
       ROLLOVER_MONTH = {hockey: 7, football: 3}.freeze
 
+      # The earliest season the season picker offers: ESPN keeps league history from 2018. A season a league
+      # wasn't in shows as having no draft.
+      FIRST_SEASON = 2018
+
       # @param game [Symbol] +:hockey+ or +:football+
       # @param today [Date] the day to answer for
       # @return [Integer] ESPN's season ID for +game+ on +today+

@@ -82,9 +82,10 @@ RSpec.describe DraftTools::Web::App do
       expect(source.seasons).to contain_exactly([:hockey, 2027], [:football, 2024])
     end
 
-    it "links the current season and the three before for each game, keeping the other game's pick" do
+    it "links every season from the current one back to 2018 for each game, keeping the other game's pick" do
       get "/", hockey_season: "2025"
-      %w[2023-24 2024-25 2025-26 2026-27].each { |label| expect(page).to include(label) }
+      %w[2017-18 2018-19 2023-24 2024-25 2025-26 2026-27].each { |label| expect(page).to include(label) }
+      expect(page).not_to include("2016-17")
       expect(page).to include('href="/?hockey_season=2026"')
       expect(page).to include('aria-current="page">2024-25')
     end

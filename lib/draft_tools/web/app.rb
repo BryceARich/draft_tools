@@ -129,12 +129,11 @@ module DraftTools
       end
 
       # @param game [Symbol]
-      # @return [Array<Integer>] the seasons the switcher links for +game+: the current one and the three
-      #   before, and the one shown if it is outside them
+      # @return [Array<Integer>] the seasons the switcher links for +game+: every one from the current season
+      #   back to {Season::FIRST_SEASON}, and the one shown if it is outside them
       def season_choices(game)
         current = Season.current(game, opts[:today].call)
-        shown = season_for(game)
-        ((current - 3..current).to_a | [shown]).sort.reverse
+        ((Season::FIRST_SEASON..current).to_a | [season_for(game)]).sort.reverse
       end
 
       # @param game [Symbol]
