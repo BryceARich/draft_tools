@@ -10,7 +10,9 @@ module DraftTools
   # demo mode run on plain data and nothing league-specific is stored.
   #
   # Strategies:
-  # - +:real+ the pick actually made (if the player is already gone, +:highest_drafted+)
+  # - +:real+ the pick actually made; if the player is already gone, the team takes what the +displaced+
+  #   rule says (our board's best for a slot it needs, by default). That makes the room around a
+  #   replayed team lean toward our board, so compare strategies in the same room as well ({#league_summary}).
   # - +:ours+ the board's best value among players for a slot the team still needs, else the best overall
   # - +:best_overall+ the highest blended points, ignoring slots (a room that drafts by projections)
   # - +:highest_drafted+ whoever went earliest in the real draft among those left
@@ -22,6 +24,9 @@ module DraftTools
   class Backtest
     # The strategies a team can use.
     STRATEGIES = %i[real ours best_overall highest_drafted].freeze
+
+    # What a team does when its real pick has been taken by another team's replayed strategy.
+    DISPLACED_RULES = %i[board projection earliest].freeze
 
     # The share of a full season a player must play to count as healthy in the +healthy+ totals (ADR 0045).
     HEALTHY_SHARE = 0.8
@@ -73,8 +78,16 @@ module DraftTools
     # @param position_limits [Hash{String => Integer}] position => most players a roster may hold,
     #   counting keepers (+settings[:position_limits]+); a position missing or at 0 is unlimited. No
     #   strategy takes a player whose every limited position is full.
+    # @param displaced [Symbol] what a team does when its real pick was taken by a team trying another
+    #   strategy: +:board+ (the default) takes our board's best player for a slot it needs, as +:ours+
+    #   does; +:projection+ the best blended projection; +:earliest+ the earliest drafted player left,
+    #   which is how earlier versions replayed it and cascades through the later picks (ADR 0051)
+    # @raise [ArgumentError] for an unknown rule
     def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
-      games: {}, season_games: nil, position_limits: {})
+      games: {}, season_games: nil, position_limits: {}, displaced: :board)
+      raise ArgumentError, "unknown displaced rule #{displaced.inspect}" unless DISPLACED_RULES.include?(displaced)
+
+      @displaced = displaced
       @limits = position_limits.to_h { |pos, limit| [pos.to_s, limit.to_i] }.select { |_, limit| limit.positive? }
       @games = games
       @season_games = season_games
@@ -203,7 +216,7 @@ module DraftTools
     def choose(strategy, pick, taken, rosters)
       roster = rosters[pick.team_id]
       case strategy
-      when :real then taken[pick.player_id] ? highest_drafted(taken, roster) : pick.player_id
+      when :real then taken[pick.player_id] ? displaced_choice(taken, roster) : pick.player_id
       when :ours then best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
       when :best_overall
         full = full_check(roster)
@@ -237,6 +250,18 @@ module DraftTools
       lambda do |id|
         slots = positions_of(id)
         !slots.empty? && slots.all? { @limits.key?(it) && counts[it] >= @limits.fetch(it) }
+      end
+    end
+
+    # A team's pick when its real one is gone; see the +displaced+ rule.
+    def displaced_choice(taken, roster)
+      case @displaced
+      when :board then best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
+      when :projection
+        full = full_check(roster)
+        @board.reject { taken[it.player_id] || full.call(it.player_id) }.max_by(&:projected_points)&.player_id ||
+          highest_drafted(taken, roster)
+      else highest_drafted(taken, roster)
       end
     end
 

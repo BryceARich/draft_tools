@@ -32,6 +32,12 @@ module DraftTools
         @summary ||= @backtest.league_summary(STRATEGIES.keys)
       end
 
+      # @return [Hash] {Backtest#league_summary} for the real picks and our board with every other team using
+      #   our board, so both strategies are scored in the same room (ADR 0051)
+      def same_room_summary
+        @same_room_summary ||= @backtest.league_summary(%i[real ours], opponents: :ours)
+      end
+
       # @return [Hash] as {#summary}, leaving out players who missed time (under 80% of a full season)
       def healthy_summary
         @healthy_summary ||= @backtest.league_summary(STRATEGIES.keys, healthy: true)

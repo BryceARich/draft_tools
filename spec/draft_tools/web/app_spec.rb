@@ -339,6 +339,11 @@ RSpec.describe DraftTools::Web::App, "backtest page" do
       "Best for each open slot", "Talo Venrick")
   end
 
+  it "shows the real picks and our board in the same room" do
+    get "/leagues/hockey/#{league_id}/backtest"
+    expect(last_response.body).to include("In the same room for both", "every other team drafting by our board")
+  end
+
   it "is linked from the league page" do
     get "/leagues/hockey/#{league_id}"
     expect(last_response.body).to include("/backtest")
