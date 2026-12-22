@@ -90,6 +90,20 @@ Football, our board's pick total and best lineup (the football measure):
   ones our board wants. That says nothing about how real people choose; it would need checking against the
   real drafts. In football it lowers the lineup. It is left off.
 
+## Status of the option
+
+Tiers is **opt-in and football-leaning**. It is off unless chosen (`ranking: :tiers`, `displaced: :tiers`); with it off,
+no existing number changes. Nothing in the app switches it on yet. On the maintainer's leagues it helps football
+(best lineup +4.3% in both periods, pick total -9%) and hurts hockey (pick total 4768 to 4600), so the maintainer
+asked (2026-12-22) to keep it as an opt-in option and to document it as helping football and hurting hockey. This
+ADR is still Proposed until he accepts it. Nothing in the code stops the option being used for hockey; the docs say
+not to. Known limitation: the ranking takes the position with the largest drop-off whatever its level, so it can
+reach for a thin, low-value position; a floor or a roster-points comparison is the next refinement.
+
+**What shipped.** The Decision above describes the full design (tier cut with `k`, one-step lookahead over the whole
+roster, cut-losses against make-ground-up). Only the per-position cost of waiting is built, as a ranking; the
+rest is not built.
+
 ## Alternatives considered
 
 - **Keep value over replacement only.** Already trails the maintainer's picks.

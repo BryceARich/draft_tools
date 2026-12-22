@@ -356,7 +356,28 @@ RSpec.describe DraftTools::Backtest, "totals without missed time" do
         board: tier_board, eligibility: tier_eligibility, points: {1 => 1, 2 => 1, 3 => 1, 4 => 1},
         starting_slots: {"C" => 1, "D" => 1}, flex: {}, displaced: :tiers)
       run = backtest.run(1 => :ours, 2 => :real)
-      expect(run.fetch(2).first.player_id).to be_a(Integer)
+      # Team 1's first pick (value ranking would take 1, tiers takes 3), so team 2's real pick of 1 is gone and a
+      # displaced team 2 takes by waiting cost: the defenseman (3 or 4), not the centre it was after.
+      expect(run.fetch(1).first.player_id).to eq(1)
+      expect(run.fetch(2).first.player_id).to eq(2)
+    end
+
+    it "changes nothing unless +:tiers+ is chosen" do
+      args = {picks: tier_picks, board: tier_board, eligibility: tier_eligibility, points: {1 => 1, 2 => 1, 3 => 1, 4 => 1},
+              starting_slots: {"C" => 1, "D" => 1}, flex: {}}
+      plain = described_class.new(**args).run(:ours).transform_values { |choices| choices.map(&:player_id) }
+      expect(described_class.new(**args, ranking: :value).run(:ours).transform_values { |choices| choices.map(&:player_id) }).to eq(plain)
+      expect(described_class.new(**args, displaced: :board).run(1 => :ours, 2 => :real).transform_values { |choices| choices.map(&:player_id) })
+        .to eq(described_class.new(**args).run(1 => :ours, 2 => :real).transform_values { |choices| choices.map(&:player_id) })
+    end
+
+    it "ranks by value when waiting costs nothing, as when a team picks twice running" do
+      backtest = described_class.new(picks: [Pick.new(1, 1, 3), Pick.new(2, 1, 1)], board: tier_board.reverse,
+        eligibility: tier_eligibility, points: {1 => 1, 2 => 1, 3 => 1, 4 => 1}, starting_slots: {"C" => 1, "D" => 1},
+        flex: {}, ranking: :tiers)
+      # No pick passes before its next turn, so every position costs nothing to wait: take the 50-value centre,
+      # not the first position in the board's order (a defenseman here).
+      expect(backtest.run(:ours).fetch(1).first.player_id).to eq(1)
     end
 
     it "rejects an unknown ranking" do

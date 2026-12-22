@@ -28,8 +28,10 @@ module DraftTools
     # What a team does when its real pick has been taken by another team's replayed strategy.
     DISPLACED_RULES = %i[board projection earliest tiers].freeze
 
-    # How our board ranks the players it may take: +:value+ the highest value, +:tiers+ the best player at the
-    # position where waiting costs most (ADR 0026).
+    # How our board ranks the players it may take: +:value+ the highest value (the default), +:tiers+ the best
+    # player at the position where waiting costs most (ADR 0026). +:tiers+ is opt-in and football-leaning: on
+    # the maintainer's leagues it raised football's best lineup 4.3% but cut its pick total 9%, and it cut
+    # hockey's pick total 3.5%, so use it for football only.
     RANKINGS = %i[value tiers].freeze
 
     # How much of a position's recent share of picks, against its share of open roster demand, counts in the
@@ -102,7 +104,8 @@ module DraftTools
     #   defenseman, any forward for a forward, as hockey's flex slots group them); if none of that kind is
     #   left the restriction is dropped. It combines with any +displaced+ ranking.
     # @param shape [Array<Symbol>] drafting-shape rules for +:ours+, from {SHAPES}; none by default
-    # @param ranking [Symbol] how +:ours+ ranks the players it may take, from {RANKINGS}; +:value+ by default
+    # @param ranking [Symbol] how +:ours+ ranks the players it may take, from {RANKINGS}; +:value+ by default.
+    #   +:tiers+ is opt-in and football-leaning (it lowers hockey's pick total, ADR 0026)
     # @raise [ArgumentError] for an unknown rule
     def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
       games: {}, season_games: nil, position_limits: {}, displaced: :board, same_kind: false, shape: [], ranking: :value)
@@ -367,7 +370,7 @@ module DraftTools
 
       _, list = groups.max_by do |position, players|
         values = players.map(&:value).sort.reverse
-        values.first - interpolate(values, steps * share.fetch(position, 0.0))
+        [values.first - interpolate(values, steps * share.fetch(position, 0.0)), values.first] # ties go to value
       end
       list.max_by(&:value).player_id
     end
