@@ -216,6 +216,25 @@ The own team shows the same shape as all teams: behind in rounds 11-16, ahead in
 - **It is busts, not position.** Rounds 11-22 position shares are close (forwards 58% and 55%, defensemen 33% and 30%, goalies 10% and 15%). But 10% of our late picks score under 20 points against 2% of the real picks (forwards 14% against 2%, goalies 15% against 5%, defensemen none). Those players were projected near 199 points, so the board believed in them. Leave them out and our late picks average 193.8 points a pick against the real picks' 181.0 (+13). That suggests the board picks well when the player plays, but it is a hypothesis: the same cut applied to the real picks was not compared.
 - **Why it matters:** the projections include players who then barely played (injured, sent down, left the league). The maintainer sees that news at the draft; the board does not.
 
+### Is the late gap just the price of our early lead?
+
+The maintainer's question: do we overperform so much early that later rounds are bound to look worse against the real draft? Tested two ways on the same 76 team-seasons (real room, drafting shape on, hockey pick total, one team on our board at a time, the rest drafting as they did).
+
+**Answer: no. Part of the early lead is given back, but the late gap stays when we copy the real early picks exactly.**
+
+Running total, average points a team-season, difference from the real picks:
+
+| After round | Real picks | Our board | Ours minus real | Real early picks, then our board from round 6, minus real | Real early picks, then our board from round 11, minus real |
+|---|---|---|---|---|---|
+| 5 | 1435 | 1507 | +72 | 0 | 0 |
+| 10 | 2555 | 2717 | +163 | +81 | 0 |
+| 16 | 3717 | 3757 | +39 | -26 | -95 |
+| 22 | 4690 | 4807 | +117 | +33 | -56 |
+
+- **Our lead peaks at +163 after round 10 and ends at +117**, so about 46 points of it are given back over rounds 11-22 (-45 in those rounds). Rounds 11-16 give back 123 and rounds 17-22 win back 78.
+- **Matching the pool does not remove the gap.** With the real picks for rounds 1-10 and our board only from round 11, rounds 11-22 still score 56 points a team-season below the real picks (rounds 11-16 -95, rounds 17-22 +39). Switching at round 6 gives -48 in rounds 11-22. If our early picks had been using up the good late players, the matched run would close the gap. It widens it a little.
+- **By strategy, total points a team-season:** real picks 4690, our board 4807 (+2.5%), real early then ours from round 6 4723, and from round 11 4634. In 2022-24 our board is far ahead (5224 against 4946); in 2025-26 it is behind (4203 against 4319). The late-round gap is therefore a weakness of our late picks (the bust tail above), not a side effect of winning early.
+
 **Next step (not a decision):** the next lever is availability at draft time, not value. A ticket to test it would use ESPN's injury status and games played the season before to drop or discount a player the board cannot expect to play, and measure it by the share of late picks under 20 points and the late points a pick. Filed as a follow-up, `proposed`. Nothing is built here.
 
 ## Decision
