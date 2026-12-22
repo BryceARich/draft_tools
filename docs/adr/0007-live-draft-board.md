@@ -1,4 +1,4 @@
-# 0046. The live draft board runs from a saved snapshot
+# 0007. The live draft board runs from a saved snapshot
 
 - **Status:** Proposed
 - **Date:** 2026-12-21
@@ -14,7 +14,7 @@ even if ESPN is slow or down.
 ## Decision
 
 - **A snapshot is plain data saved outside the repo.** `DraftSnapshot` holds the value board
-  ([C2-14](0022-draft-review-by-season.md) as in the backtest), each player's slots, the league's roster
+  ([the backtest's board](0024-backtest-simulation.md)), each player's slots, the league's roster
   slots and the teams in round-one order. It has no cookies. `bin/snapshot GAME LEAGUE_ID` builds it from
   ESPN once, with the same board the backtest uses, and writes it to `DRAFT_TOOLS_DIR` (default
   `~/.draft_tools`). `DraftSnapshot#save` refuses a folder inside a git working tree, because a board is

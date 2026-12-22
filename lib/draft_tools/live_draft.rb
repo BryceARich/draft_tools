@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module DraftTools
-  # A draft in progress, run offline from a {DraftSnapshot} (ADR 0046): who is on the clock, who is
+  # A draft in progress, run offline from a {DraftSnapshot} (ADR 0007): who is on the clock, who is
   # gone, and for any team the best players left overall and for each starting slot it still needs.
   # Picks can be made by hand, taken back, or made for the other teams by a strategy so a mock draft
   # can be run alone.

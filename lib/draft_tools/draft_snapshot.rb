@@ -4,7 +4,7 @@ require "json"
 require "fileutils"
 
 module DraftTools
-  # Everything a draft needs, taken once so the draft runs offline (ADR 0046): the value board for the
+  # Everything a draft needs, taken once so the draft runs offline (ADR 0007): the value board for the
   # season being drafted, each player's slots, the league's roster slots and the draft's team order.
   # It is plain data with no cookies in it. A snapshot is derived from licensed and personal data, so it
   # lives outside the repo: {#save} refuses a path inside a git working tree.
@@ -105,7 +105,9 @@ module DraftTools
 
       FileUtils.mkdir_p(dir)
 
-      File.write(path, JSON.pretty_generate(to_h))
+      temp = "#{path}.tmp"
+      File.write(temp, JSON.pretty_generate(to_h))
+      File.rename(temp, path) # a crash mid-write leaves the old file whole, not half a new one
       path
     end
 

@@ -5,7 +5,7 @@ require "fileutils"
 
 module DraftTools
   module Web
-    # Saved {DraftSnapshot}s and mock-draft progress in one folder outside the repo (ADR 0046), so the
+    # Saved {DraftSnapshot}s and mock-draft progress in one folder outside the repo (ADR 0007), so the
     # live draft board works with the network off and survives a server restart. The folder is
     # +DRAFT_TOOLS_DIR+, else +~/.draft_tools+.
     #
@@ -65,7 +65,10 @@ module DraftTools
         path = progress_path(game, league_id, season)
         return {picks: [], my_team_id: nil} unless File.exist?(path)
 
-        JSON.parse(File.read(path), symbolize_names: true)
+        data = JSON.parse(File.read(path), symbolize_names: true)
+        raise JSON::ParserError, "not an object" unless data.is_a?(Hash)
+
+        data
       rescue JSON::ParserError
         kept = "#{path}.damaged-#{Time.now.to_i}"
         File.rename(path, kept)

@@ -103,7 +103,7 @@ module DraftTools
         BacktestReport.new(backtest, names: names, teams: settings[:teams].to_h { [it[:id], it[:name]] })
       end
 
-      # A league's draft snapshot for the draft of +season+ (ADR 0046): the same board the backtest uses,
+      # A league's draft snapshot for the draft of +season+ (ADR 0007): the same board the backtest uses,
       # built from ESPN's projection and the three seasons before, for a draft that hasn't happened.
       # Run it while online; the live board then works from the saved file with the network off.
       #

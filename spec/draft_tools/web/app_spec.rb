@@ -574,3 +574,25 @@ RSpec.describe DraftTools::Web::App, "live draft board when the data is missing 
     expect(last_response.body).not_to include("rejected")
   end
 end
+
+RSpec.describe DraftTools::Web::SnapshotStore, "damaged files" do
+  let(:dir) { Dir.mktmpdir }
+  let(:store) { described_class.new(dir: dir) }
+
+  after { FileUtils.remove_entry(dir) }
+
+  it "sets aside a progress file that is valid JSON but not an object" do
+    FileUtils.mkdir_p(File.join(dir, "progress"))
+    path = File.join(dir, "progress", "hockey-1-2027.json")
+    File.write(path, "[]")
+    expect(store.progress(:hockey, 1, 2027)).to include(picks: [], damaged: a_string_matching(/\Ahockey-1-2027\.json\.damaged-/))
+    expect(File.exist?(path)).to be(false)
+  end
+
+  it "writes a snapshot as a whole file, leaving no half-written one" do
+    snap = DraftTools::Web::DemoReviewSource.new.snapshot(:hockey, 1001, season: 2027, league_name: "Demo")
+    store.save(snap)
+    expect(store.list(:hockey).map(&:league_id)).to eq([1001])
+    expect(Dir.glob(File.join(dir, "snapshots", "*.tmp"))).to be_empty
+  end
+end

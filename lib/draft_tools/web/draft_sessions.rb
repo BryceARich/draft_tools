@@ -4,7 +4,7 @@ require "monitor"
 
 module DraftTools
   module Web
-    # The drafts in progress on the live board, one per league and season (ADR 0046). Each is a
+    # The drafts in progress on the live board, one per league and season (ADR 0007). Each is a
     # {LiveDraft} kept in memory and saved to the {SnapshotStore} after every change, so a restarted
     # server picks up where the draft was. A snapshot is built from ESPN the first time and saved;
     # after that the board never needs the network.

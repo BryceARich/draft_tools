@@ -14,7 +14,7 @@ module DraftTools
     #   nest under it and get the league already loaded.
     # - +/leagues/:game/:league_id/draft-review+ reviews a season's draft (ADR 0022), opening on the
     #   last completed season.
-    # - +/leagues/:game/:league_id/draft-board+ is the live draft board (ADR 0046): mark picks, see the best
+    # - +/leagues/:game/:league_id/draft-board+ is the live draft board (ADR 0007): mark picks, see the best
     #   left overall and for the slots your team needs, run a mock draft. Its +POST+ routes are +pick+,
     #   +undo+, +auto+, +team+ and +reset+. It works from a saved snapshot, with the network off.
     # - +?season=+ on any of them picks an ESPN season ID instead of the current one ({Season.current}).

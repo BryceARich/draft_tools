@@ -1,10 +1,11 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Saves a league's draft snapshot outside the repo, so the live draft board works offline (ADR 0046).
+# Saves a league's draft snapshot outside the repo, so the live draft board works offline (ADR 0007).
 #
 #   bin/snapshot hockey 12345            # the current season's draft
-#   bin/snapshot football 12345 --season 2026
+#
+# Only the current season: the live board never opens another one.
 #
 # Needs the ESPN cookies in the environment. Writes to DRAFT_TOOLS_DIR, else ~/.draft_tools.
 
@@ -12,17 +13,13 @@ require "bundler/setup"
 require "optparse"
 require_relative "../lib/draft_tools/web"
 
-season = nil
-OptionParser.new do |opts|
-  opts.banner = "Usage: bin/snapshot GAME LEAGUE_ID [--season ESPN_SEASON]"
-  opts.on("--season N", Integer, "ESPN's season ID (default: the current one)") { |n| season = n }
-end.parse!
+OptionParser.new { |opts| opts.banner = "Usage: bin/snapshot GAME LEAGUE_ID" }.parse!
 game, league_id = ARGV
-abort "Usage: bin/snapshot GAME LEAGUE_ID [--season ESPN_SEASON]" unless game && league_id && league_id.match?(/\A\d+\z/)
+abort "Usage: bin/snapshot GAME LEAGUE_ID" unless game && league_id && league_id.match?(/\A\d+\z/)
 game = game.to_sym
 abort "Game must be one of #{DraftTools::Web::GAMES.join(", ")}" unless DraftTools::Web::GAMES.include?(game)
 
-season ||= DraftTools::Web::Season.current(game)
+season = DraftTools::Web::Season.current(game)
 league_id = Integer(league_id)
 league = DraftTools::Web::LeagueSource.new.league(game, league_id, season: season)
 abort "Your account isn't in that league for season #{season}." unless league
