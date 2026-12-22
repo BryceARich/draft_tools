@@ -246,7 +246,13 @@ module DraftTools
         session = board_session(game, league, season)
         query = request.params["q"].to_s.strip
         view "draft_board", locals: {game: game, league: league, season: season, session: session, query: query,
+                                     view: board_view,
                                      error: request.params["error"] || session&.notice}
+      end
+
+      # +"list"+ for the single best-available table, otherwise the per-position columns (#73).
+      def board_view
+        (request.params["view"] == "list") ? "list" : "columns"
       end
 
       # The live board only ever shows the current season's draft: the season picker is for browsing past
@@ -282,7 +288,7 @@ module DraftTools
         rescue ArgumentError, TypeError => e
           return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form("error" => e.message)}", 303)
         end
-        request.redirect(draft_board_path(game, league), 303)
+        request.redirect(draft_board_path(game, league) + ((board_view == "list") ? "?view=list" : ""), 303)
       end
 
       # A POST from another site's page: browsers say so in Sec-Fetch-Site, and always send Origin on one.

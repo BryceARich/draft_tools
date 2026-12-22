@@ -31,7 +31,31 @@
     <div class="board-grid">
       <section>
         <h2>Best available</h2>
-        <form method="get" action="<%= draft_board_path(game, league) %>" class="inline"><label>Find <input name="q" value="<%= query %>" placeholder="name"></label> <button>Search</button></form>
+        <p class="view-toggle">
+          <a href="<%= draft_board_path(game, league) %>"<%= ' aria-current="page"' if view == "columns" %>>By position</a>
+          <a href="<%= draft_board_path(game, league) %>?view=list"<%= ' aria-current="page"' if view == "list" %>>One list</a>
+        </p>
+        <% if view == "columns" %>
+          <div class="pos-columns">
+            <% draft.by_position(8, team_id: mine).each do |col| %>
+              <div class="pos-col<%= " filled" unless col.open %>">
+                <h3><%= col.slot %><% unless col.open %> <span class="tag">filled</span><% end %></h3>
+                <% if col.players.empty? %><p class="empty">None left.</p><% end %>
+                <ol>
+                  <% col.players.each do |player| %>
+                    <li>
+                      <span class="pname"><%= player.name %></span>
+                      <span class="num"><%= format("%.0f", player.projected_points) %> / <strong><%= format("%.0f", player.value) %></strong></span>
+                      <% unless draft.done? %><form method="post" action="<%= draft_board_path(game, league, "pick") %>" class="inline"><input type="hidden" name="player_id" value="<%= player.player_id %>"><button>Take</button></form><% end %>
+                    </li>
+                  <% end %>
+                </ol>
+              </div>
+            <% end %>
+          </div>
+          <p class="empty">Each player shows projection / value. Columns are ordered by their best player's value.</p>
+        <% else %>
+        <form method="get" action="<%= draft_board_path(game, league) %>" class="inline"><input type="hidden" name="view" value="list"><label>Find <input name="q" value="<%= query %>" placeholder="name"></label> <button>Search</button></form>
         <% pool = draft.available %>
         <% pool = pool.select { it.name.downcase.include?(query.downcase) } unless query.empty? %>
         <table class="picks">
@@ -43,11 +67,12 @@
                 <td><% (player.slots & (snap.starting_slots.keys)).each do |slot| %><span class="tag"><%= slot %></span><% end %></td>
                 <td class="num"><%= format("%.0f", player.projected_points) %></td>
                 <td class="num"><%= format("%.0f", player.value) %></td>
-                <td><% unless draft.done? %><form method="post" action="<%= draft_board_path(game, league, "pick") %>" class="inline"><input type="hidden" name="player_id" value="<%= player.player_id %>"><button>Take</button></form><% end %></td>
+                <td><% unless draft.done? %><form method="post" action="<%= draft_board_path(game, league, "pick") %>" class="inline"><input type="hidden" name="player_id" value="<%= player.player_id %>"><input type="hidden" name="view" value="list"><button>Take</button></form><% end %></td>
               </tr>
             <% end %>
           </tbody>
         </table>
+        <% end %>
       </section>
       <section>
         <% if mine %>

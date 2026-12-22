@@ -417,6 +417,22 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
     expect(last_response.body).to include("Live draft board", "Best available", "open slots", "Pick 1 of")
   end
 
+  it "shows a column per position by default and keeps the single list as a toggle" do
+    get base
+    expect(last_response.body).to include('class="pos-columns"', "By position", "One list")
+    expect(last_response.body).not_to include('class="picks"')
+    get "#{base}?view=list"
+    expect(last_response.body).to include('class="picks"')
+    expect(last_response.body).not_to include('class="pos-columns"')
+  end
+
+  it "stays on the single list after a pick made from it" do
+    get "#{base}?view=list"
+    id = last_response.body[/name="player_id" value="(\d+)"/, 1]
+    post "#{base}/pick", "player_id" => id, "view" => "list"
+    expect(last_response.headers["Location"]).to end_with("?view=list")
+  end
+
   it "answers a pick with no player ID with a message, not an error page" do
     post "#{base}/pick"
     expect(last_response.status).to eq(303)
