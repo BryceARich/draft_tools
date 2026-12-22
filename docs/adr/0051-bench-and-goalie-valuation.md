@@ -112,11 +112,40 @@ In the same room for both strategies the late-round deficit is gone, and our boa
 old rule, -5 and -7 today and with a projection re-pick, and +8 and +11 in the same-room runs. So most
 of the original 33 points was the yardstick, not bad late picks.
 
+**What the late-round picks have in common.** Over rounds 11-22, picks of the board and of the
+maintainer differ in these ways (aggregates, 10 league-seasons):
+
+- **Net total.** Per team-season, summing every pick's points, the maintainer's draft is 132 points
+  ahead (2.6%) in the real room, all of it from the 10-team league (+297; the 5-6 team league goes to
+  the board by 34). On best lineup under the league's slots the board leads by 49 for his team and by
+  130 across all teams, and the 10-team league is a tie. In the same room the board leads both ways,
+  by 238 (216 on lineup) for his team and 187 (137) across all teams.
+- **Over-pricing.** The board's late picks are projected higher than his (193 against 183 points for
+  his team) and score lower (185 against 201): they land 8 below projection, his 18 above (-14 and +14
+  across all teams). Taking the highest value each time picks out the projections that are too high,
+  which is why the board's late picks were drafted earlier by the room (average real pick 107 against 122).
+- **Players coming off a shortened season.** He takes them twice as often (21% of late picks across
+  teams, 10% for the board) and they beat projection by about 25 points, so the blend underrates a
+  rebound, the gap ADR 0041's expected-games setting is for.
+- **Position.** The board takes fewer late forwards (50% against 58%) and more goalies (18% against
+  10%); its late forwards score 180 against 194 and its goalies 191 against 206, while its late
+  defensemen do better (154 against 141).
+- **Players with no history.** About 2% of the board's late picks had no NHL games in the three prior
+  seasons and scored almost nothing, about 3 points a pick; his 1% scored 98.
+- **A new team.** Players who changed team since the prior season are 17% to 18% of late picks on
+  both sides. Across the top 300 by projection of every season they land about 10 points under
+  projection, against 15 over for those who stayed, so the blend, which ignores the move, overrates
+  them. The board's late picks on a new team land 6.6 under projection (his team's 6.4), the maintainer's
+  8.9 over for his team and 0.1 over across teams. It explains about 1 of the roughly 12 points of
+  projection gap across all teams and about 3 of the 10 for his team: small, but a team change is a
+  real, systematic discount, and his picks beat it more than ours do on a small number of picks.
+- Age could not be tested; the player data here has none.
+
 **What is unexplained.** After the replay rule, the roster cap and the role and depth tests, about 16
 points of the maintainer's gap remain in the real-picks room (5 across all teams) and none in the
-same-room ones. What is left may be knowledge the board lacks (news, prospects, call-ups), which the backtest
-cannot test, or the yardstick: points per late pick counts every pick, but only the points of a
-team's best lineup count, so a bench player's season mostly doesn't.
+same-room ones. What is left may be knowledge the board lacks (news, prospects, call-ups), which the
+backtest cannot test, or the yardstick: points per late pick counts every pick, but only the points
+of a team's best lineup count, so a bench player's season mostly doesn't.
 
 ## Decision
 
@@ -159,6 +188,10 @@ Proposed, for the maintainer to approve before any code:
    lineup total than today's board. If the held-out check fails, items 2 to 4 are not kept; items 1
    and 6 stand regardless. The late-round gap is judged in the same room, since that is where it
    is already closed today, so the real test is the lineup total.
+
+8. **Not decided here:** modelling a team change, line placement and recent team trends. The team-change
+   finding above is small for the late gap but systematic; it is proposed as its own ticket,
+   [#56](https://github.com/BryceARich/draft_tools/issues/56).
 
 ## Alternatives considered
 
