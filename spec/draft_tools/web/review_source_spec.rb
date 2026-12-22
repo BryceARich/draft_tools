@@ -163,3 +163,86 @@ RSpec.describe DraftTools::Web::ReviewSource, "#backtest" do
     expect { source.backtest(:hockey, 55, season: 2026) }.to raise_error(DraftTools::ScoringRules::UnsupportedFormat)
   end
 end
+
+RSpec.describe DraftTools::Web::ReviewSource, "football" do
+  let(:read) { SportsIngest::ESPN::Read }
+  let(:client) { instance_double(read::Client) }
+  let(:drafts) { instance_double(read::Drafts) }
+  let(:settings_reader) { instance_double(read::LeagueSettings) }
+  let(:rosters_reader) { instance_double(read::Rosters) }
+  let(:pool) { instance_double(read::PlayerPool) }
+  let(:source) { described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { nil }) }
+  let(:team) { Struct.new(:id, :owner_ids) }
+
+  # Invented league: two teams, QB and RB slots; passing yards (stat 3) score 0.1, rushing yards (stat 24) 0.1.
+  let(:settings) do
+    {game: "ffl", season: 2025, size: 2, scoring: {3 => 0.1, 24 => 0.1}, roster_slots: {"QB" => 1, "RB" => 1},
+     teams: [{id: 1, name: "One", owners: ["A"]}, {id: 2, name: "Two", owners: ["B"]}]}
+  end
+  let(:picks) do
+    [read::DraftPick.new(overall_pick: 1, round: 1, round_pick: 1, team_id: 1, player_id: 1, keeper: false),
+      read::DraftPick.new(overall_pick: 2, round: 1, round_pick: 2, team_id: 2, player_id: 2, keeper: false)]
+  end
+
+  def line(id, season, position_id, slots, stats)
+    read::PlayerStats.new(player_id: id, full_name: "Invented #{id}", pro_team_id: 1, default_position_id: position_id,
+      game: :football, season: season, stats: stats, eligible_slots: slots)
+  end
+
+  before do
+    allow(read::Drafts).to receive(:new).with(client: client).and_return(drafts)
+    allow(read::LeagueSettings).to receive(:new).with(client: client).and_return(settings_reader)
+    allow(read::Rosters).to receive(:new).with(client: client).and_return(rosters_reader)
+    allow(drafts).to receive(:history).with(55, season: 2025)
+      .and_return(read::Draft.new(season: 2025, drafted: true, in_progress: false, picks: picks))
+    allow(settings_reader).to receive(:fetch).with(55, season: 2025).and_return(settings)
+    allow(rosters_reader).to receive(:fetch).and_return([team.new(1, []), team.new(2, [])])
+  end
+
+  describe "#review" do
+    before do
+      allow(pool).to receive(:actual_stats).with(seasons: [2025]).and_return([
+        line(1, 2025, 1, %w[QB BE], {"3" => 4000, "210" => 17}),
+        line(2, 2025, 2, %w[RB BE], {"24" => 800, "210" => 9})
+      ])
+    end
+
+    it "names football positions, reads games from stat 210 and flags under 12 games (scaled to 17)" do
+      review = source.review(:football, 55, season: 2025, current: false)
+      expect(review.rows.map { it.to_h.values_at(:position, :points, :games_played, :missed_time) })
+        .to eq([["QB", 400.0, 17, false], ["RB", 80.0, 9, true]])
+      expect(review.missed_games).to eq(12)
+    end
+
+    it "scales the threshold to a 16-game season" do
+      allow(drafts).to receive(:history).with(55, season: 2019)
+        .and_return(read::Draft.new(season: 2019, drafted: true, in_progress: false, picks: picks))
+      allow(settings_reader).to receive(:fetch).with(55, season: 2019).and_return(settings)
+      allow(pool).to receive(:actual_stats).with(seasons: [2019]).and_return([])
+      expect(source.review(:football, 55, season: 2019, current: false).missed_games).to eq(11)
+    end
+  end
+
+  describe "#backtest" do
+    before do
+      allow(pool).to receive(:projected_stats).with(seasons: [2025]).and_return([
+        line(1, 2025, 1, %w[QB BE], {"3" => 4000}), line(2, 2025, 2, %w[RB BE], {"24" => 700}),
+        line(3, 2025, 2, %w[RB BE], {"24" => 1300}), line(4, 2025, 1, %w[QB BE], {"3" => 3000})
+      ])
+      allow(pool).to receive(:actual_stats).with(seasons: [2025]).and_return([
+        line(1, 2025, 1, %w[QB BE], {"3" => 3000, "210" => 17}), line(2, 2025, 2, %w[RB BE], {"24" => 400, "210" => 5}),
+        line(3, 2025, 2, %w[RB BE], {"24" => 1500, "210" => 17}), line(4, 2025, 1, %w[QB BE], {"3" => 2000, "210" => 17})
+      ])
+      allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_return([])
+      allow(pool).to receive(:actual_stats).with(seasons: [2023]).and_return([])
+      allow(pool).to receive(:actual_stats).with(seasons: [2022]).and_return([])
+    end
+
+    it "replays the draft with football slots and counts games from stat 210 for healthy totals" do
+      report = source.backtest(:football, 55, season: 2025)
+      expect(report.summary[:totals][:real]).to eq(300.0 + 40.0)
+      expect(report.views.last.best_overall).to eq(4) # the QB left: most over an empty replacement slot
+      expect(report.healthy_summary[:totals][:real]).to eq(300.0) # player 2 played 5 of 17
+    end
+  end
+end

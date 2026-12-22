@@ -12,7 +12,7 @@ module DraftTools
     # - +/+ lists the leagues by game.
     # - +/leagues/:game/:league_id+ shows the selected league, with the switcher as a nav. Later pages
     #   nest under it and get the league already loaded.
-    # - +/leagues/hockey/:league_id/draft-review+ reviews a season's draft (ADR 0022), opening on the
+    # - +/leagues/:game/:league_id/draft-review+ reviews a season's draft (ADR 0022), opening on the
     #   last completed season.
     # - +?season=+ on any of them picks an ESPN season ID instead of the current one ({Season.current}).
     #
@@ -82,14 +82,10 @@ module DraftTools
           end
 
           r.get "draft-review" do
-            r.halt(not_found_page("The draft review is for hockey leagues for now.")) unless game == :hockey
-
             review_page(game, league)
           end
 
           r.get "backtest" do
-            r.halt(not_found_page("The backtest is for hockey leagues for now.")) unless game == :hockey
-
             backtest_page(game, league)
           end
         end

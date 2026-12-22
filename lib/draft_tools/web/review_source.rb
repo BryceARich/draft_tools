@@ -12,6 +12,9 @@ module DraftTools
     # - **Points:** the season's actual stat lines from the player pool, rescored under that season's
     #   rules. Hockey uses ESPN's numbers here; the NHL override needs a league-wide player matcher,
     #   which nothing builds yet.
+    # - **Football (ADR 0025):** the same reads, with games played from stat 210, positions from
+    #   +Positions+ (QB, RB, WR, TE, K, D/ST), no goalie roles and no calibration (it was fitted on
+    #   hockey), and the missed-time threshold scaled to the season's length.
     # - **Goalie roles:** C2-04's ({ValueBoard#goalie_report}), from games played this season and the
     #   one before. Without the NHL join they come from each goalie's share of the season alone.
     #
@@ -21,8 +24,8 @@ module DraftTools
       # ESPN numbers a hockey season by the year it ends, the player pool by the year it starts.
       START_YEAR_OFFSET = {hockey: 1, football: 0}.freeze
 
-      # Hockey position IDs in ESPN's player pool.
-      HOCKEY_POSITIONS = {1 => "C", 2 => "LW", 3 => "RW", 4 => "D", 5 => "G"}.freeze
+      # The stat ESPN keeps games played under, by game (hockey 30, football 210).
+      GAMES_PLAYED_STAT = {hockey: "30", football: "210"}.freeze
 
       # @param client [#call] builds a +SportsIngest::ESPN::Read::Client+ for a game Symbol
       # @param pool [#call] builds a +SportsIngest::ESPN::Read::PlayerPool+ for a game Symbol
@@ -56,13 +59,15 @@ module DraftTools
         start = season - START_YEAR_OFFSET.fetch(game)
         pool = @pool.call(game)
         lines = season_lines(pool, start)
-        before = season_lines(pool, start - 1)
+        hockey = game == :hockey
+        before = hockey ? season_lines(pool, start - 1) : []
         rules = ScoringRules.from_settings(settings)
         players = players(game, before + lines)
 
         DraftReview.new(draft: draft, teams: settings[:teams], seasons: RescoreHistory.new(rules).rescore(lines),
           players: players, my_team_id: DraftReview.my_team_id(rosters, @swid.call), in_progress: current,
-          goalie_roles: current ? {} : goalie_roles(settings, draft, players, lines, before, start))
+          goalie_roles: (current || !hockey) ? {} : goalie_roles(settings, draft, players, lines, before, start),
+          missed_games: DraftReview.missed_games_for(game, start))
       end
 
       # A league's backtest for one past season (ADR 0024): the board built from what was known before
@@ -92,12 +97,12 @@ module DraftTools
         blended = ProjectionBlend.new(rules).blend(projected: tool.rescore(projected_lines), history: history,
           season: start)
         eligibility = ValueBoard.eligibility(projected_lines, *past.reverse)
-        value_board = ValueBoard.new(settings, calibration: ValueBoard::CALIBRATION)
+        value_board = ValueBoard.new(settings, calibration: (ValueBoard::CALIBRATION if game == :hockey))
         board = value_board.build(blended, eligibility: eligibility, history: history).rows
         actual = season_lines(pool, start)
         points = tool.rescore(actual).to_h { [it.player_id, it.points] }
         slots = settings.fetch(:roster_slots).except(ValueBoard::BENCH, ValueBoard::INJURED_RESERVE).select { |_, n| n.positive? }
-        games = actual.to_h { [it.player_id, it.stats["30"].to_f] }
+        games = actual.filter_map { |line| [line.player_id, line.stats[GAMES_PLAYED_STAT.fetch(game)].to_f] if line.stats.key?(GAMES_PLAYED_STAT.fetch(game)) }.to_h
         backtest = Backtest.new(picks: draft.picks, board: board, eligibility: eligibility, points: points,
           starting_slots: slots, flex: value_board.flex_slots, games: games, season_games: SeasonGames.for(game, start),
           position_limits: value_board.position_limits)
@@ -139,7 +144,7 @@ module DraftTools
 
       def players(game, lines)
         lines.to_h do |line|
-          position = (HOCKEY_POSITIONS[line.default_position_id] if game == :hockey)
+          position = SportsIngest::ESPN::Read::Positions.name_for(game, line.default_position_id) if line.default_position_id
           [line.player_id, {name: line.full_name, position: position}]
         end
       end

@@ -1,0 +1,842 @@
+{
+ "_comment": "Invented football draft for bin/server --demo (ADR 0025). Not anyone's real league or players.",
+ "my_team_id": 4,
+ "teams": [
+  {
+   "id": 1,
+   "name": "Blitz Bureau",
+   "owners": [
+    "Demo Manager A"
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Red Zone Rascals",
+   "owners": [
+    "Demo Manager B"
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Pocket Presence",
+   "owners": [
+    "Demo Manager C"
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Gridiron Gang",
+   "owners": [
+    "Demo Manager D"
+   ]
+  },
+  {
+   "id": 5,
+   "name": "Fourth and Long",
+   "owners": [
+    "Demo Manager E"
+   ]
+  },
+  {
+   "id": 6,
+   "name": "Hail Marys",
+   "owners": [
+    "Demo Manager F"
+   ]
+  },
+  {
+   "id": 7,
+   "name": "Screen Pass",
+   "owners": [
+    "Demo Manager G"
+   ]
+  },
+  {
+   "id": 8,
+   "name": "Two Minute Drill",
+   "owners": [
+    "Demo Manager H"
+   ]
+  }
+ ],
+ "picks": [
+  {
+   "overall_pick": 1,
+   "round": 1,
+   "round_pick": 1,
+   "team_id": 1,
+   "player_id": 8001,
+   "keeper": false
+  },
+  {
+   "overall_pick": 2,
+   "round": 1,
+   "round_pick": 2,
+   "team_id": 2,
+   "player_id": 8002,
+   "keeper": false
+  },
+  {
+   "overall_pick": 3,
+   "round": 1,
+   "round_pick": 3,
+   "team_id": 3,
+   "player_id": 8003,
+   "keeper": true
+  },
+  {
+   "overall_pick": 4,
+   "round": 1,
+   "round_pick": 4,
+   "team_id": 4,
+   "player_id": 8004,
+   "keeper": false
+  },
+  {
+   "overall_pick": 5,
+   "round": 1,
+   "round_pick": 5,
+   "team_id": 5,
+   "player_id": 8005,
+   "keeper": false
+  },
+  {
+   "overall_pick": 6,
+   "round": 1,
+   "round_pick": 6,
+   "team_id": 6,
+   "player_id": 8006,
+   "keeper": false
+  },
+  {
+   "overall_pick": 7,
+   "round": 1,
+   "round_pick": 7,
+   "team_id": 7,
+   "player_id": 8007,
+   "keeper": false
+  },
+  {
+   "overall_pick": 8,
+   "round": 1,
+   "round_pick": 8,
+   "team_id": 8,
+   "player_id": 8008,
+   "keeper": false
+  },
+  {
+   "overall_pick": 9,
+   "round": 2,
+   "round_pick": 1,
+   "team_id": 8,
+   "player_id": 8009,
+   "keeper": false
+  },
+  {
+   "overall_pick": 10,
+   "round": 2,
+   "round_pick": 2,
+   "team_id": 7,
+   "player_id": 8010,
+   "keeper": false
+  },
+  {
+   "overall_pick": 11,
+   "round": 2,
+   "round_pick": 3,
+   "team_id": 6,
+   "player_id": 8011,
+   "keeper": false
+  },
+  {
+   "overall_pick": 12,
+   "round": 2,
+   "round_pick": 4,
+   "team_id": 5,
+   "player_id": 8012,
+   "keeper": false
+  },
+  {
+   "overall_pick": 13,
+   "round": 2,
+   "round_pick": 5,
+   "team_id": 4,
+   "player_id": 8013,
+   "keeper": false
+  },
+  {
+   "overall_pick": 14,
+   "round": 2,
+   "round_pick": 6,
+   "team_id": 3,
+   "player_id": 8014,
+   "keeper": false
+  },
+  {
+   "overall_pick": 15,
+   "round": 2,
+   "round_pick": 7,
+   "team_id": 2,
+   "player_id": 8015,
+   "keeper": false
+  },
+  {
+   "overall_pick": 16,
+   "round": 2,
+   "round_pick": 8,
+   "team_id": 1,
+   "player_id": 8016,
+   "keeper": false
+  },
+  {
+   "overall_pick": 17,
+   "round": 3,
+   "round_pick": 1,
+   "team_id": 1,
+   "player_id": 8017,
+   "keeper": false
+  },
+  {
+   "overall_pick": 18,
+   "round": 3,
+   "round_pick": 2,
+   "team_id": 2,
+   "player_id": 8018,
+   "keeper": false
+  },
+  {
+   "overall_pick": 19,
+   "round": 3,
+   "round_pick": 3,
+   "team_id": 3,
+   "player_id": 8019,
+   "keeper": false
+  },
+  {
+   "overall_pick": 20,
+   "round": 3,
+   "round_pick": 4,
+   "team_id": 4,
+   "player_id": 8020,
+   "keeper": false
+  },
+  {
+   "overall_pick": 21,
+   "round": 3,
+   "round_pick": 5,
+   "team_id": 5,
+   "player_id": 8021,
+   "keeper": false
+  },
+  {
+   "overall_pick": 22,
+   "round": 3,
+   "round_pick": 6,
+   "team_id": 6,
+   "player_id": 8022,
+   "keeper": false
+  },
+  {
+   "overall_pick": 23,
+   "round": 3,
+   "round_pick": 7,
+   "team_id": 7,
+   "player_id": 8023,
+   "keeper": false
+  },
+  {
+   "overall_pick": 24,
+   "round": 3,
+   "round_pick": 8,
+   "team_id": 8,
+   "player_id": 8024,
+   "keeper": false
+  },
+  {
+   "overall_pick": 25,
+   "round": 4,
+   "round_pick": 1,
+   "team_id": 8,
+   "player_id": 8025,
+   "keeper": false
+  },
+  {
+   "overall_pick": 26,
+   "round": 4,
+   "round_pick": 2,
+   "team_id": 7,
+   "player_id": 8026,
+   "keeper": false
+  },
+  {
+   "overall_pick": 27,
+   "round": 4,
+   "round_pick": 3,
+   "team_id": 6,
+   "player_id": 8027,
+   "keeper": false
+  },
+  {
+   "overall_pick": 28,
+   "round": 4,
+   "round_pick": 4,
+   "team_id": 5,
+   "player_id": 8028,
+   "keeper": false
+  },
+  {
+   "overall_pick": 29,
+   "round": 4,
+   "round_pick": 5,
+   "team_id": 4,
+   "player_id": 8029,
+   "keeper": false
+  },
+  {
+   "overall_pick": 30,
+   "round": 4,
+   "round_pick": 6,
+   "team_id": 3,
+   "player_id": 8030,
+   "keeper": false
+  },
+  {
+   "overall_pick": 31,
+   "round": 4,
+   "round_pick": 7,
+   "team_id": 2,
+   "player_id": 8031,
+   "keeper": false
+  },
+  {
+   "overall_pick": 32,
+   "round": 4,
+   "round_pick": 8,
+   "team_id": 1,
+   "player_id": 8032,
+   "keeper": false
+  },
+  {
+   "overall_pick": 33,
+   "round": 5,
+   "round_pick": 1,
+   "team_id": 1,
+   "player_id": 8033,
+   "keeper": false
+  },
+  {
+   "overall_pick": 34,
+   "round": 5,
+   "round_pick": 2,
+   "team_id": 2,
+   "player_id": 8034,
+   "keeper": false
+  },
+  {
+   "overall_pick": 35,
+   "round": 5,
+   "round_pick": 3,
+   "team_id": 3,
+   "player_id": 8035,
+   "keeper": false
+  },
+  {
+   "overall_pick": 36,
+   "round": 5,
+   "round_pick": 4,
+   "team_id": 4,
+   "player_id": 8036,
+   "keeper": false
+  },
+  {
+   "overall_pick": 37,
+   "round": 5,
+   "round_pick": 5,
+   "team_id": 5,
+   "player_id": 8037,
+   "keeper": false
+  },
+  {
+   "overall_pick": 38,
+   "round": 5,
+   "round_pick": 6,
+   "team_id": 6,
+   "player_id": 8038,
+   "keeper": false
+  },
+  {
+   "overall_pick": 39,
+   "round": 5,
+   "round_pick": 7,
+   "team_id": 7,
+   "player_id": 8039,
+   "keeper": false
+  },
+  {
+   "overall_pick": 40,
+   "round": 5,
+   "round_pick": 8,
+   "team_id": 8,
+   "player_id": 8040,
+   "keeper": false
+  },
+  {
+   "overall_pick": 41,
+   "round": 6,
+   "round_pick": 1,
+   "team_id": 8,
+   "player_id": 8041,
+   "keeper": false
+  },
+  {
+   "overall_pick": 42,
+   "round": 6,
+   "round_pick": 2,
+   "team_id": 7,
+   "player_id": 8042,
+   "keeper": false
+  },
+  {
+   "overall_pick": 43,
+   "round": 6,
+   "round_pick": 3,
+   "team_id": 6,
+   "player_id": 8043,
+   "keeper": false
+  },
+  {
+   "overall_pick": 44,
+   "round": 6,
+   "round_pick": 4,
+   "team_id": 5,
+   "player_id": 8044,
+   "keeper": false
+  },
+  {
+   "overall_pick": 45,
+   "round": 6,
+   "round_pick": 5,
+   "team_id": 4,
+   "player_id": 8045,
+   "keeper": false
+  },
+  {
+   "overall_pick": 46,
+   "round": 6,
+   "round_pick": 6,
+   "team_id": 3,
+   "player_id": 8046,
+   "keeper": false
+  },
+  {
+   "overall_pick": 47,
+   "round": 6,
+   "round_pick": 7,
+   "team_id": 2,
+   "player_id": 8047,
+   "keeper": false
+  },
+  {
+   "overall_pick": 48,
+   "round": 6,
+   "round_pick": 8,
+   "team_id": 1,
+   "player_id": 8048,
+   "keeper": false
+  },
+  {
+   "overall_pick": 49,
+   "round": 7,
+   "round_pick": 1,
+   "team_id": 8,
+   "player_id": 9999,
+   "keeper": false
+  }
+ ],
+ "players": [
+  {
+   "player_id": 8001,
+   "name": "Arlo Dunlow",
+   "position": "RB",
+   "points": 198.1,
+   "games_played": 17,
+   "projected": 231.2
+  },
+  {
+   "player_id": 8002,
+   "name": "Beck Ingram",
+   "position": "RB",
+   "points": 138.8,
+   "games_played": 17,
+   "projected": 210.0
+  },
+  {
+   "player_id": 8003,
+   "name": "Colt Norwood",
+   "position": "QB",
+   "points": 113.3,
+   "games_played": 11,
+   "projected": 172.8
+  },
+  {
+   "player_id": 8004,
+   "name": "Dane Sterling",
+   "position": "RB",
+   "points": 107.7,
+   "games_played": 17,
+   "projected": 112.4
+  },
+  {
+   "player_id": 8005,
+   "name": "Emmet Yarrow",
+   "position": "QB",
+   "points": 117.8,
+   "games_played": 17,
+   "projected": 158.1
+  },
+  {
+   "player_id": 8006,
+   "name": "Finn Doyle",
+   "position": "QB",
+   "points": 147.2,
+   "games_played": 16,
+   "projected": 232.9
+  },
+  {
+   "player_id": 8007,
+   "name": "Gage Brandt",
+   "position": "RB",
+   "points": 113.6,
+   "games_played": 11,
+   "projected": 165.5
+  },
+  {
+   "player_id": 8008,
+   "name": "Hollis Garrity",
+   "position": "WR",
+   "points": 155.5,
+   "games_played": 17,
+   "projected": 160.1
+  },
+  {
+   "player_id": 8009,
+   "name": "Isak Lowry",
+   "position": "RB",
+   "points": 172.3,
+   "games_played": 14,
+   "projected": 169.7
+  },
+  {
+   "player_id": 8010,
+   "name": "Jory Quincy",
+   "position": "RB",
+   "points": 105.1,
+   "games_played": 17,
+   "projected": 164.0
+  },
+  {
+   "player_id": 8011,
+   "name": "Knox Vance",
+   "position": "QB",
+   "points": 178.6,
+   "games_played": 11,
+   "projected": 171.4
+  },
+  {
+   "player_id": 8012,
+   "name": "Lyle Boyce",
+   "position": "RB",
+   "points": 180.3,
+   "games_played": 14,
+   "projected": 150.2
+  },
+  {
+   "player_id": 8013,
+   "name": "Milo Grady",
+   "position": "RB",
+   "points": 81.5,
+   "games_played": 16,
+   "projected": 113.7
+  },
+  {
+   "player_id": 8014,
+   "name": "Nash Eastman",
+   "position": "RB",
+   "points": 158.6,
+   "games_played": 14,
+   "projected": 168.5
+  },
+  {
+   "player_id": 8015,
+   "name": "Otto Jessup",
+   "position": "TE",
+   "points": 105.7,
+   "games_played": 17,
+   "projected": 106.1
+  },
+  {
+   "player_id": 8016,
+   "name": "Pike Ostrander",
+   "position": "RB",
+   "points": 111.7,
+   "games_played": 14,
+   "projected": 158.0
+  },
+  {
+   "player_id": 8017,
+   "name": "Quade Thatch",
+   "position": "WR",
+   "points": 199.6,
+   "games_played": 17,
+   "projected": 228.4
+  },
+  {
+   "player_id": 8018,
+   "name": "Rhett Zeller",
+   "position": "QB",
+   "points": 269.8,
+   "games_played": 14,
+   "projected": 230.8
+  },
+  {
+   "player_id": 8019,
+   "name": "Sully Everly",
+   "position": "RB",
+   "points": 186.2,
+   "games_played": 8,
+   "projected": 188.8
+  },
+  {
+   "player_id": 8020,
+   "name": "Tobin Corliss",
+   "position": "RB",
+   "points": 258.7,
+   "games_played": 8,
+   "projected": 213.1
+  },
+  {
+   "player_id": 8021,
+   "name": "Uri Hale",
+   "position": "TE",
+   "points": 83.8,
+   "games_played": 15,
+   "projected": 131.0
+  },
+  {
+   "player_id": 8022,
+   "name": "Vaughn Marsh",
+   "position": "TE",
+   "points": 126.2,
+   "games_played": 8,
+   "projected": 121.0
+  },
+  {
+   "player_id": 8023,
+   "name": "Wade Rowan",
+   "position": "RB",
+   "points": 226.4,
+   "games_played": 14,
+   "projected": 192.4
+  },
+  {
+   "player_id": 8024,
+   "name": "Xan Whitlow",
+   "position": "RB",
+   "points": 191.1,
+   "games_played": 17,
+   "projected": 230.0
+  },
+  {
+   "player_id": 8025,
+   "name": "Yale Crane",
+   "position": "WR",
+   "points": 83.9,
+   "games_played": 17,
+   "projected": 76.3
+  },
+  {
+   "player_id": 8026,
+   "name": "Zeke Ashby",
+   "position": "TE",
+   "points": 70.6,
+   "games_played": 8,
+   "projected": 82.7
+  },
+  {
+   "player_id": 8027,
+   "name": "Bram Fallow",
+   "position": "RB",
+   "points": 86.0,
+   "games_played": 15,
+   "projected": 99.9
+  },
+  {
+   "player_id": 8028,
+   "name": "Cass Kimball",
+   "position": "WR",
+   "points": 242.3,
+   "games_played": 15,
+   "projected": 208.6
+  },
+  {
+   "player_id": 8029,
+   "name": "Dax Pruitt",
+   "position": "TE",
+   "points": 85.2,
+   "games_played": 11,
+   "projected": 102.2
+  },
+  {
+   "player_id": 8030,
+   "name": "Eli Upton",
+   "position": "WR",
+   "points": 66.0,
+   "games_played": 16,
+   "projected": 92.3
+  },
+  {
+   "player_id": 8031,
+   "name": "Flint Abbot",
+   "position": "TE",
+   "points": 74.2,
+   "games_played": 17,
+   "projected": 81.1
+  },
+  {
+   "player_id": 8032,
+   "name": "Garth Finch",
+   "position": "RB",
+   "points": 82.9,
+   "games_played": 14,
+   "projected": 119.4
+  },
+  {
+   "player_id": 8033,
+   "name": "Arlo Dunlow",
+   "position": "RB",
+   "points": 203.8,
+   "games_played": 17,
+   "projected": 167.1
+  },
+  {
+   "player_id": 8034,
+   "name": "Beck Ingram",
+   "position": "WR",
+   "points": 246.3,
+   "games_played": 11,
+   "projected": 222.5
+  },
+  {
+   "player_id": 8035,
+   "name": "Colt Norwood",
+   "position": "WR",
+   "points": 90.4,
+   "games_played": 11,
+   "projected": 135.4
+  },
+  {
+   "player_id": 8036,
+   "name": "Dane Sterling",
+   "position": "K",
+   "points": 97.0,
+   "games_played": 8,
+   "projected": 78.2
+  },
+  {
+   "player_id": 8037,
+   "name": "Emmet Yarrow",
+   "position": "D/ST",
+   "points": 67.1,
+   "games_played": 17,
+   "projected": 67.7
+  },
+  {
+   "player_id": 8038,
+   "name": "Finn Doyle",
+   "position": "K",
+   "points": 46.1,
+   "games_played": 17,
+   "projected": 66.0
+  },
+  {
+   "player_id": 8039,
+   "name": "Gage Brandt",
+   "position": "TE",
+   "points": 80.8,
+   "games_played": 16,
+   "projected": 125.2
+  },
+  {
+   "player_id": 8040,
+   "name": "Hollis Garrity",
+   "position": "RB",
+   "points": 136.9,
+   "games_played": 14,
+   "projected": 135.2
+  },
+  {
+   "player_id": 8041,
+   "name": "Isak Lowry",
+   "position": "RB",
+   "points": 90.6,
+   "games_played": 8,
+   "projected": 133.2
+  },
+  {
+   "player_id": 8042,
+   "name": "Jory Quincy",
+   "position": "WR",
+   "points": 120.1,
+   "games_played": 17,
+   "projected": 149.6
+  },
+  {
+   "player_id": 8043,
+   "name": "Knox Vance",
+   "position": "K",
+   "points": 123.3,
+   "games_played": 8,
+   "projected": 114.0
+  },
+  {
+   "player_id": 8044,
+   "name": "Lyle Boyce",
+   "position": "QB",
+   "points": 101.0,
+   "games_played": 14,
+   "projected": 164.2
+  },
+  {
+   "player_id": 8045,
+   "name": "Milo Grady",
+   "position": "D/ST",
+   "points": 129.3,
+   "games_played": 17,
+   "projected": 108.3
+  },
+  {
+   "player_id": 8046,
+   "name": "Nash Eastman",
+   "position": "RB",
+   "points": 124.3,
+   "games_played": 17,
+   "projected": 122.1
+  },
+  {
+   "player_id": 8047,
+   "name": "Otto Jessup",
+   "position": "QB",
+   "points": 257.7,
+   "games_played": 17,
+   "projected": 275.0
+  },
+  {
+   "player_id": 8048,
+   "name": "Pike Ostrander",
+   "position": "TE",
+   "points": 135.8,
+   "games_played": 14,
+   "projected": 143.5
+  }
+ ]
+}

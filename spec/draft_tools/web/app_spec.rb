@@ -197,11 +197,11 @@ RSpec.describe DraftTools::Web::App do
 
     let(:path) { "/leagues/hockey/11/draft-review" }
 
-    it "is linked from a hockey league's page, not a football one's" do
+    it "is linked from a league's page, hockey or football" do
       get "/leagues/hockey/11"
       expect(page).to include('href="/leagues/hockey/11/draft-review"')
       get "/leagues/football/21"
-      expect(page).not_to include("draft-review")
+      expect(page).to include('href="/leagues/football/21/draft-review"', "/leagues/football/21/backtest")
     end
 
     it "opens on the last completed season, every pick in draft order" do
@@ -282,10 +282,11 @@ RSpec.describe DraftTools::Web::App do
       expect(last_response.status).to eq(401)
     end
 
-    it "is a 404 page for a football league" do
+    it "opens a football league's review on the last completed season, named by its start year" do
       get "/leagues/football/21/draft-review"
-      expect(last_response.status).to eq(404)
-      expect(page).to include("for hockey leagues for now")
+      expect(last_response.status).to eq(200)
+      expect(page).to include("Draft review", "2025", "Scored under this league's 2025 rules")
+      expect(page).not_to include("2025-26")
     end
 
     it "finds a league the account's list has only for the current season" do

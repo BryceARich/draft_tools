@@ -34,8 +34,10 @@ flowchart LR
   loaded. It takes a league source: `LeagueSource` (the gem's `ESPN::Read::Leagues`, the user's
   cookies) or `DemoLeagueSource` (invented leagues in `web/demo/leagues.json`). ESPN errors are pages,
   per game, never stack traces or cookie values.
-- **The draft review** (`/leagues/hockey/:league_id/draft-review`, C2-11) shows a season's picks with
+- **The draft review** (`/leagues/:game/:league_id/draft-review`, C2-11, football in C2-13) shows a season's picks with
   how each player finished, scored under that season's rules ([ADR 0022](adr/0022-draft-review-by-season.md)).
   `DraftTools::DraftReview` (`lib/draft_tools/draft_review.rb`) joins the draft, teams and rescored
   season into rows; `Web::ReviewSource` reads them from ESPN and `Web::DemoReviewSource` from
-  `web/demo/draft_review.json`.
+  `web/demo/draft_review.json` (hockey) and `web/demo/draft_review_football.json`. Football runs the
+  same code: positions, the games-played stat and the missed-time threshold are the only per-game
+  differences ([ADR 0025](adr/0025-football-review-and-backtest.md)).

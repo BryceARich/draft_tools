@@ -46,7 +46,7 @@
               <% if row.keeper %><span class="tag">Keeper</span><% end %>
               <% if row.goalie_role %><span class="tag role"><%= row.goalie_role.to_s.capitalize %></span><% end %>
               <% if row.role_up %><span class="tag good" title="Goalie role rose from the season before">Role up</span><% end %>
-              <% if row.missed_time %><span class="tag flag" title="<%= row.position == "G" ? "Goalie role dropped from the season before" : "Under #{DraftTools::DraftReview::MISSED_GAMES} games played" %>">Missed time</span><% end %>
+              <% if row.missed_time %><span class="tag flag" title="<%= row.position == "G" ? "Goalie role dropped from the season before" : "Under #{review.missed_games} games played" %>">Missed time</span><% end %>
             </td>
           </tr>
         <% end %>

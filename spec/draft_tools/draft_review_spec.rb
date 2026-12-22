@@ -131,4 +131,11 @@ RSpec.describe DraftTools::DraftReview do
       expect(described_class.my_team_id(rosters, "{}")).to be_nil
     end
   end
+
+  describe ".missed_games_for" do
+    it "keeps hockey's threshold and scales football's to the season's length" do
+      expect([[:hockey, 2025], [:football, 2025], [:football, 2019]].map { described_class.missed_games_for(*it) })
+        .to eq([60, 12, 11])
+    end
+  end
 end
