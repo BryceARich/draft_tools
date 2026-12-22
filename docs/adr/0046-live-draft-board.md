@@ -40,9 +40,15 @@ even if ESPN is slow or down.
 
 - A snapshot is taken at one time: injuries or news after it aren't in the board until it is taken again
   (`bin/snapshot` overwrites; progress is kept).
-- The draft order is the settings' team order, snaked. A league that sets its order another way, or runs
-  a draft that isn't a snake, doesn't match until that is added; the page lets you mark any player for the
-  team on the clock, so a real draft can still follow along only if the order matches.
+- **The draft order is the settings' team order, snaked, and that is wrong for a real draft.** On the
+  maintainer's past leagues, round 1's real order differed from the team list in all 10 league-seasons checked
+  (round 2 did reverse round 1, so the snake itself is right). ESPN randomizes the order shortly before the
+  draft. Until the real order is read (and refreshable, and randomizable for a mock), "on the clock" is only
+  right by chance; the page still lets you mark any player for the team on the clock. Filed as #79.
+- Progress is saved by writing a whole file and renaming it. A progress file that can't be read is set aside
+  (kept, with `.damaged-<time>` added) and the board says the draft started over.
+- The board always shows the current season's draft; a league is listed offline only with a current-season
+  snapshot.
 - Keepers are supported in the data (`keepers`) but `bin/snapshot` doesn't read them yet.
 - The slot-need rule is the one in `Backtest#open_slots`, copied rather than shared so PRs don't conflict;
   a later change can merge them.
