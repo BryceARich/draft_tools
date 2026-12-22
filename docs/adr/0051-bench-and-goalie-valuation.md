@@ -31,6 +31,11 @@ The maintainer's drafting shape: as many goalies as the limit allows, the fewest
 starting slots need, and every utility and bench spot a forward unless a defenseman outperforms all
 the remaining forwards.
 
+In hockey leagues position limits are active nightly, so outside a handful of days a year most
+skaters can start on their game days; a bench forward or defenseman is rarely dead weight. Goalies
+are the exception: they compete for the goalie slots, so the ideal is four true starters or tandem
+goalies, where no goalie sits as a backup.
+
 The maintainer offered three explanations to test:
 
 1. With 32 NHL teams and 6-12 fantasy owners there are few clear starters, so he drafts his goalies
@@ -141,6 +146,45 @@ maintainer differ in these ways (aggregates, 10 league-seasons):
   real, systematic discount, and his picks beat it more than ours do on a small number of picks.
 - Age could not be tested; the player data here has none.
 
+**Playing each other team (the maintainer's request).** For every team in every season (76
+team-seasons) the board replays that team's draft in place of its owner, the others as drafted:
+
+| | Every team | The maintainer's team | The other teams |
+|---|---|---|---|
+| Lineup, real picks / our board | 3990 / 4120 | 4153 / 4202 | 3966 / 4108 |
+| All picks, real picks / our board | 4690 / 4768 | 5033 / 4901 | 4638 / 4748 |
+| Teams our board beats, by lineup / by all picks | 58% / 49% | 50% / 20% | 59% / 53% |
+| Same room for both: teams our board beats by lineup | 70% | 90% | 67% |
+
+So against the other owners the board is ahead by about 130 lineup points (3%) and wins on 59% of
+them; the maintainer's team is the strongest it meets on all picks (it wins 20% of the time) and a
+tie on lineup. What this shows about distortions:
+
+- **The edge is in the middle and late picks.** By draft position (thirds) the board's lineup gap is
+  -0.3 for the first third, +212 for the middle and +153 for the last. First pickers take the best
+  players either way, so only the later teams have anything to gain.
+- **Displaced picks barely drive the result.** About 23 opponent picks are displaced a replay and
+  the correlation between that count and the board's lineup gap is 0.19.
+- **Both leagues agree.** The 5-6 team league's gap is +131 lineup points and the 10-team league's +130,
+  so the result is not one league's.
+- **The board's edge is a lineup edge, not a pick-total edge.** It wins by lineup 58% of the time but
+  by all picks only 49%, which fits its depth picks scoring less (over-pricing, above).
+
+**A positional standard for a displaced team (the maintainer's idea).** A human who wanted a goalie
+this turn still takes a goalie when theirs is gone. Modelled as: a team whose real pick was taken
+takes our board's best player of the same kind (goalie, defenseman or forward) it was after. Compared
+with taking our board's best for a needed slot, in the real room:
+
+| | Lineup | All picks | Late points a pick | Teams beaten by lineup |
+|---|---|---|---|---|
+| Real picks | 3990 | 4690 | 177.9 | |
+| Board, displaced team takes best for need (today) | 4120 | 4768 | 173.1 | 58% |
+| Board, displaced team takes the same kind of player | 4161 | 4791 | 174.0 | 76% |
+
+It adds about 40 lineup points (1%) and lifts the share of teams the board beats from 58% to 76%, but
+narrows the late-points gap by under 1 point a pick (for the maintainer's team 184.7 to 185.7), so
+it is a refinement of the opponents' behavior, not the answer to the late gap.
+
 **What is unexplained.** After the replay rule, the roster cap and the role and depth tests, about 16
 points of the maintainer's gap remain in the real-picks room (5 across all teams) and none in the
 same-room ones. What is left may be knowledge the board lacks (news, prospects, call-ups), which the
@@ -157,19 +201,24 @@ Proposed, for the maintainer to approve before any code:
    the fallbacks and `pick_views`' `best_by_slot` skip a player whose position is at its limit on that
    team's roster, keepers included. Strategies added later (PR 47's tiers, PR 48's custom ones) must
    apply the same check. The numbers above already include it.
-2. **Value a goalie by role, not by his points alone.** Expected points get weighted by last season's
-   role: a clear starter at full value, a shared goalie at the shared role's share of games, a backup
-   at the backup's, from the role's games share ([ADR 0045](0045-shrink-predictions-per-position.md)
-   already calibrates goalies by role). Past the goalie starting slots a goalie is bench insurance: he
-   is taken only if he was a clear starter last season, never beyond the roster limit, and the board
-   stops at 3 unless a clear starter is still there late.
+2. **Value a goalie by role, not by his points alone, with role from last season's status and news
+   where we have it.** Expected points get weighted by role: a clear starter at full value, a shared
+   goalie at the shared role's share of games, a backup at the backup's. The role is last season's games
+   share ([ADR 0005](0005-value-over-replacement.md), [ADR 0045](0045-shrink-predictions-per-position.md))
+   adjusted by what we know now: the maintainer's expected-games setting
+   ([ADR 0041](0041-expected-games-override.md)) holds his news (injured, traded, a new tandem), and a
+   goalie whose team changed is flagged uncertain. News the data cannot supply stays with that setting;
+   the board does not guess it. The target is four true starters or tandem goalies: past the goalie
+   starting slots a goalie is bench insurance, taken only if he was a clear starter last season, never
+   beyond the roster limit.
 3. **Draft the maintainer's shape.** Fill the goalie slots first, up to the limit only for clear
    starters; take the defensemen the starting slots need and no more; every utility and bench spot is
    a forward unless a defenseman's expected points beat every forward still on the board.
    Today's board does not do this on purpose: its bench pass counts bench slots for any position up to
    its cap, and the backtest's `:ours` fills open starting slots then takes the best value of anyone,
    so it drafts 5.2 defensemen a team to the maintainer's 5.0 (about 0.2 on the bench).
-4. **Value the bench by position, from the league's rules.** A bench slot's value is the expected
+4. **Value the bench by position, from the league's rules.** Because limits are active nightly, a
+   bench skater's value is the game days he starts, not a lineup slot all season. A bench slot's value is the expected
    points of the best depth player at that position above replacement, computed from the scoring
    rules and the season's data, not a fixed rule that forwards win. Under this league's current
    settings that favors forwards; if the rules change, the valuation follows. Bench caps by position
@@ -189,7 +238,14 @@ Proposed, for the maintainer to approve before any code:
    and 6 stand regardless. The late-round gap is judged in the same room, since that is where it
    is already closed today, so the real test is the lineup total.
 
-8. **Not decided here:** modelling a team change, line placement and recent team trends. The team-change
+8. **Keep a positional-standard rule for a displaced team as a comparison.** `displaced: :position` takes
+   the board's best player of the kind the team was after (goalie, defenseman or forward). It stays
+   off by default: it lifts the lineup total about 1% and the share of teams the board beats from 58%
+   to 76%, but moves the late gap by under 1 point a pick. Built with item 6's code, next to it.
+9. **Report the board against every team, not only the maintainer's.** The backtest page shows the
+   per-team lineup comparison (which teams the board beats, by draft position), since the maintainer's
+   team is its hardest case and not the typical one.
+10. **Not decided here:** modelling a team change, line placement and recent team trends. The team-change
    finding above is small for the late gap but systematic; it is proposed as its own ticket,
    [#56](https://github.com/BryceARich/draft_tools/issues/56).
 
