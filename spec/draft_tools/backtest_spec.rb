@@ -192,6 +192,28 @@ RSpec.describe DraftTools::Backtest do
       expect(bt.run(1 => :ours).fetch(2).map(&:player_id).first).to eq(5) # ours took 4; team 2 wanted him
     end
 
+    it "keeps a defenseman a defenseman and lets a forward be any forward, with hockey's own flex slots" do
+      e = {1 => %w[C F UTIL], 2 => %w[LW F UTIL], 3 => %w[D UTIL], 4 => %w[D UTIL]}
+      b = [Line.new(3, 60.0, 150.0), Line.new(1, 50.0, 300.0), Line.new(2, 40.0, 280.0), Line.new(4, 20.0, 140.0)]
+      # Team 1 (ours) takes the defenceman 3 first, so team 2 loses the one it wanted.
+      pks = [Pick.new(1, 1, 3), Pick.new(2, 2, 3), Pick.new(3, 3, 1), Pick.new(4, 1, 1), Pick.new(5, 2, 4), Pick.new(6, 3, 2)]
+      bt = described_class.new(picks: pks, board: b, eligibility: e, points: {}, starting_slots: {"D" => 1, "F" => 1},
+        displaced: :position)
+      run = bt.run(1 => :ours)
+      expect(run.fetch(2).first.player_id).to eq(4) # a defenceman, though centre 1 and wing 2 are better
+    end
+
+    it "treats a wanted player with no position as any kind" do
+      e = {1 => %w[BE], 2 => %w[C], 3 => %w[D]}
+      b = [Line.new(1, 50.0, 10.0), Line.new(2, 40.0, 200.0), Line.new(3, 30.0, 150.0)]
+      pks = [Pick.new(1, 1, 2), Pick.new(2, 2, 1), Pick.new(3, 1, 3)]
+      bt = described_class.new(picks: pks, board: b, eligibility: e, points: {}, starting_slots: {"G" => 1},
+        flex: {}, displaced: :position)
+      # Team 1 (ours) takes player 1 (best value) at pick 1, so team 2 loses the player it wanted, who plays no
+      # position: it takes the board's best left (2).
+      expect(bt.run(1 => :ours).fetch(2).first.player_id).to eq(2)
+    end
+
     it "rejects an unknown rule" do
       expect { team2(:nope) }.to raise_error(ArgumentError, /unknown displaced rule/)
     end

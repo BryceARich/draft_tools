@@ -81,9 +81,9 @@ module DraftTools
     # @param displaced [Symbol] what a team does when its real pick was taken by a team trying another
     #   strategy: +:board+ (the default) takes our board's best player for a slot it needs, as +:ours+
     #   does; +:projection+ the best blended projection; +:position+ the board's best player of the kind it
-    #   was after (a goalie for a goalie), as a person who wanted a goalie this turn still takes one;
-    #   +:earliest+ the earliest drafted player left,
-    #   which is how earlier versions replayed it and cascades through the later picks (ADR 0051)
+    #   was after (a goalie for a goalie, a forward for a forward, as hockey's flex slots group them), as a
+    #   person who wanted a goalie this turn still takes one; +:earliest+ the earliest drafted player
+    #   left, which is how earlier versions replayed it and cascades through the later picks (ADR 0051)
     # @raise [ArgumentError] for an unknown rule
     def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
       games: {}, season_games: nil, position_limits: {}, displaced: :board)
@@ -273,17 +273,26 @@ module DraftTools
     def same_kind_choice(wanted, taken, roster)
       kind = kind_of(wanted)
       full = full_check(roster)
-      id = @board.reject { taken[it.player_id] || full.call(it.player_id) || (kind_of(it.player_id) & kind).empty? }
+      id = @board.reject { taken[it.player_id] || full.call(it.player_id) || (kind && (kind_of(it.player_id).to_a & kind).empty?) }
         .max_by(&:value)&.player_id
       id || best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
     end
 
-    # The positions that count as the same kind as a player's: his own, and the smallest flex group
-    # (+F+ for a centre) that holds one of them.
+    # The positions that count as the same kind as a player's: his own, and any position that sits in
+    # exactly the same flex slots (a centre, left and right wing all fit +F+ and +UTIL+, a defenseman only
+    # +UTIL+, so he stays alone). Memoized; +nil+ for a player with no position, which accepts anyone.
     def kind_of(id)
+      @kinds ||= {}
+      return @kinds[id] if @kinds.key?(id)
+
       own = positions_of(id)
-      group = @flex.values.select { |takes| (takes & own).any? }.min_by(&:size) || []
-      own | group
+      @kinds[id] = if own.empty?
+        nil
+      else
+        member = ->(pos) { @flex.select { |_, takes| takes.include?(pos) }.keys }
+        peers = @flex.values.flatten.uniq.select { member.call(it) == member.call(own.first) }
+        own | peers
+      end
     end
 
     def highest_drafted(taken, roster = [])
