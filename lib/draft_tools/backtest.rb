@@ -26,7 +26,15 @@ module DraftTools
     STRATEGIES = %i[real ours best_overall highest_drafted].freeze
 
     # What a team does when its real pick has been taken by another team's replayed strategy.
-    DISPLACED_RULES = %i[board projection earliest].freeze
+    DISPLACED_RULES = %i[board projection earliest tiers].freeze
+
+    # How our board ranks the players it may take: +:value+ the highest value, +:tiers+ the best player at the
+    # position where waiting costs most (ADR 0026).
+    RANKINGS = %i[value tiers].freeze
+
+    # How much of a position's recent share of picks, against its share of open roster demand, counts in the
+    # expected takes of the +:tiers+ ranking. A placeholder the backtest tunes.
+    RECENT_WEIGHT = 0.5
 
     # Drafting-shape rules for +:ours+ (ADR 0051 items 3 and 4): +:goalies_first+ fills the open goalie
     # slots before anything else; +:no_depth_defense+ takes a defenseman past the starting defense slots
@@ -87,16 +95,19 @@ module DraftTools
     # @param displaced [Symbol] how a team whose real pick was taken by another team's replayed strategy
     #   ranks what is left: +:board+ (the default) our board's best player for a slot it needs, as +:ours+
     #   does; +:projection+ the best blended projection; +:earliest+ the earliest drafted player, which is
-    #   how earlier versions replayed it and cascades through the later picks (ADR 0051)
+    #   how earlier versions replayed it and cascades through the later picks (ADR 0051); +:tiers+ the best
+    #   player at the position where waiting costs most, for a slot it needs
     # @param same_kind [Boolean] restrict that choice to the kind of player the team was after, as a person
     #   who wanted a goalie this turn still takes one (a goalie for a goalie, a defenseman for a
     #   defenseman, any forward for a forward, as hockey's flex slots group them); if none of that kind is
     #   left the restriction is dropped. It combines with any +displaced+ ranking.
     # @param shape [Array<Symbol>] drafting-shape rules for +:ours+, from {SHAPES}; none by default
+    # @param ranking [Symbol] how +:ours+ ranks the players it may take, from {RANKINGS}; +:value+ by default
     # @raise [ArgumentError] for an unknown rule
     def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
-      games: {}, season_games: nil, position_limits: {}, displaced: :board, same_kind: false, shape: [])
+      games: {}, season_games: nil, position_limits: {}, displaced: :board, same_kind: false, shape: [], ranking: :value)
       raise ArgumentError, "unknown displaced rule #{displaced.inspect}" unless DISPLACED_RULES.include?(displaced)
+      raise ArgumentError, "unknown ranking #{ranking.inspect}" unless RANKINGS.include?(ranking)
 
       unknown = Array(shape) - SHAPES
       raise ArgumentError, "unknown drafting shape #{unknown.first.inspect}" if unknown.any?
@@ -104,6 +115,7 @@ module DraftTools
       @shape = Array(shape)
       @displaced = displaced
       @same_kind = same_kind
+      @ranking = ranking
       @limits = position_limits.to_h { |pos, limit| [pos.to_s, limit.to_i] }.select { |_, limit| limit.positive? }
       @games = games
       @season_games = season_games
@@ -145,11 +157,13 @@ module DraftTools
       taken = kept
       rosters = kept_rosters
       out = Hash.new { |hash, id| hash[id] = [] }
+      @order = []
       @picks.each do |pick|
         id = pick.keeper ? pick.player_id : choose(strategy_for(strategies, pick.team_id), pick, taken, rosters)
         next unless id # nobody left to take
 
         taken[id] = true
+        @order << id
         rosters[pick.team_id] << id unless pick.keeper # keepers are on their rosters from the start
         out[pick.team_id] << Choice.new(overall_pick: pick.overall_pick, team_id: pick.team_id, player_id: id,
           points: @points.fetch(id, 0).to_f, keeper: pick.keeper ? true : false)
@@ -245,9 +259,9 @@ module DraftTools
       when :ours
         choice = unless @shape.empty?
           shaped_taken = shaped(taken, roster)
-          best_for_need(shaped_taken, roster) || best_overall_value(shaped_taken, roster)
+          best_for_need(shaped_taken, roster, pick) || best_overall_value(shaped_taken, roster, pick)
         end
-        choice || best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
+        choice || best_for_need(taken, roster, pick) || best_overall_value(taken, roster, pick) || highest_drafted(taken, roster)
       when :best_overall
         full = full_check(roster)
         @board.reject { taken[it.player_id] || full.call(it.player_id) }.max_by(&:projected_points)&.player_id ||
@@ -292,6 +306,10 @@ module DraftTools
       pool = @board.select { fits.call(it.player_id) } if pool.empty? # none of that kind left
       case @displaced
       when :projection then pool.max_by(&:projected_points)&.player_id
+      when :tiers
+        open = open_slots(roster)
+        needed = pool.select { (open & Array(@eligibility[it.player_id])).any? }
+        top(needed.empty? ? pool : needed, pick, taken, :tiers)
       when :earliest
         ids = pool.to_h { [it.player_id, true] }
         @drafted_rank.select { |id, _| ids[id] }.min_by { |_, rank| rank }&.first || pool.max_by(&:value)&.player_id
@@ -323,16 +341,75 @@ module DraftTools
       @drafted_rank.reject { |id, _| taken[id] || full.call(id) }.min_by { |_, rank| rank }&.first
     end
 
-    def best_overall_value(taken, roster = [])
+    def best_overall_value(taken, roster = [], pick = nil)
       full = full_check(roster)
-      @board.reject { taken[it.player_id] || full.call(it.player_id) }.max_by(&:value)&.player_id
+      top(@board.reject { taken[it.player_id] || full.call(it.player_id) }, pick, taken, @ranking)
     end
 
-    def best_for_need(taken, roster)
+    def best_for_need(taken, roster, pick = nil)
       open = open_slots(roster)
       full = full_check(roster)
-      @board.reject { taken[it.player_id] || full.call(it.player_id) || (open & Array(@eligibility[it.player_id])).empty? }
-        .max_by(&:value)&.player_id
+      top(@board.reject { taken[it.player_id] || full.call(it.player_id) || (open & Array(@eligibility[it.player_id])).empty? },
+        pick, taken, @ranking)
+    end
+
+    # The player to take from +pool+ by +ranking+: the highest value, or with +:tiers+ the best player at the
+    # position where waiting costs most (ADR 0026): his value minus the value of the one expected to be
+    # left at the team's next turn, from how many of that position the room has been taking. A position
+    # the pool has no player for, or a team with no later pick, ranks by value alone.
+    def top(pool, pick, taken, ranking)
+      return pool.max_by(&:value)&.player_id unless ranking == :tiers && pick
+
+      steps = picks_until_next(pick)
+      share = takes_share(taken)
+      groups = pool.group_by { position_key(it.player_id) }.reject { |position, _| position.nil? }
+      return pool.max_by(&:value)&.player_id if groups.empty?
+
+      _, list = groups.max_by do |position, players|
+        values = players.map(&:value).sort.reverse
+        values.first - interpolate(values, steps * share.fetch(position, 0.0))
+      end
+      list.max_by(&:value).player_id
+    end
+
+    def position_key(id)
+      positions_of(id).first
+    end
+
+    # Picks until the team's next turn: 0 when it has none left.
+    def picks_until_next(pick)
+      later = @picks.find { it.overall_pick > pick.overall_pick && it.team_id == pick.team_id }
+      later ? later.overall_pick - pick.overall_pick - 1 : 0
+    end
+
+    # Each position's expected share of the next picks: its share of the last +teams+ picks blended with its
+    # share of the starting-slot demand still open league-wide (a flex slot's demand split among the positions
+    # it takes).
+    def takes_share(taken)
+      teams = team_ids.size
+      recent = @order.last(teams).map { position_key(it) }.tally
+      taken_by = taken.keys.map { position_key(it) }.tally
+      demand = Hash.new(0.0)
+      @slots.each do |slot, count|
+        members = @flex.fetch(slot, [slot])
+        members.each { demand[it] += teams * count.to_f / members.size }
+      end
+      demand.each_key { demand[it] = [demand[it] - taken_by.fetch(it, 0), 0.0].max }
+      recent_total = recent.values.sum.to_f
+      demand_total = demand.values.sum
+      (demand.keys | recent.keys).to_h do |position|
+        r = recent_total.zero? ? 0.0 : recent.fetch(position, 0) / recent_total
+        d = demand_total.zero? ? 0.0 : demand[position] / demand_total
+        [position, RECENT_WEIGHT * r + (1 - RECENT_WEIGHT) * d]
+      end
+    end
+
+    # The value at fractional index +steps+ (0 is the best) in a best-first list; the last value past the end.
+    def interpolate(values, steps)
+      low = steps.floor
+      return values.last if low >= values.size - 1
+
+      values[low] + (values[low + 1] - values[low]) * (steps - low)
     end
 
     # Players the drafting shape rules out for this pick, added to those already taken, or the goalie
