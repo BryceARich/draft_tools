@@ -27,9 +27,11 @@ module DraftTools
       # @param client [#call] builds a +SportsIngest::ESPN::Read::Client+ for a game Symbol
       # @param pool [#call] builds a +SportsIngest::ESPN::Read::PlayerPool+ for a game Symbol
       # @param swid [#call] returns the configured SWID String, or +nil+
+      # @param board_options [Hash] extra {ValueBoard} options for the backtest's board, such as +mover_discount:+
       def initialize(client: ->(game) { SportsIngest::ESPN::Read::Client.new(game: game) },
         pool: ->(game) { SportsIngest::ESPN::Read::PlayerPool.new(game: game) },
-        swid: -> { SportsIngest.configuration.espn_swid&.reveal })
+        swid: -> { SportsIngest.configuration.espn_swid&.reveal }, board_options: {})
+        @board_options = board_options
         @client = client
         @pool = pool
         @swid = swid
@@ -92,8 +94,9 @@ module DraftTools
         blended = ProjectionBlend.new(rules).blend(projected: tool.rescore(projected_lines), history: history,
           season: start)
         eligibility = ValueBoard.eligibility(projected_lines, *past.reverse)
-        value_board = ValueBoard.new(settings, calibration: ValueBoard::CALIBRATION)
-        board = value_board.build(blended, eligibility: eligibility, history: history).rows
+        value_board = ValueBoard.new(settings, calibration: ValueBoard::CALIBRATION, **@board_options)
+        board = value_board.build(blended, eligibility: eligibility, history: history,
+          movers: movers(projected_lines, past.last)).rows
         actual = season_lines(pool, start)
         points = tool.rescore(actual).to_h { [it.player_id, it.points] }
         slots = settings.fetch(:roster_slots).except(ValueBoard::BENCH, ValueBoard::INJURED_RESERVE).select { |_, n| n.positive? }
@@ -104,6 +107,16 @@ module DraftTools
         names = (projected_lines + past.flatten + actual).to_h { [it.player_id, it.full_name] }
         BacktestReport.new(backtest, names: names, teams: settings[:teams].to_h { [it[:id], it[:name]] })
       end
+
+      # IDs of players whose NHL team in the projection differs from their team in the season before.
+      def movers(projected_lines, last_season)
+        before = (last_season || []).to_h { [it.player_id, it.pro_team_id] }
+        projected_lines.filter_map do |line|
+          was = before[line.player_id]
+          line.player_id if was && line.pro_team_id && was != line.pro_team_id
+        end
+      end
+      private :movers
 
       # @return [Boolean] false: this source reads the user's own leagues
       def demo?

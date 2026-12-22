@@ -180,9 +180,12 @@ module DraftTools
     # @param calibration [Hash{String => Array(Float, Float)}, nil] +"F"+, +"D"+ and +"G"+ =>
     #   +[intercept, slope]+ applied to blended points before values are computed; {CALIBRATION} for the
     #   fitted defaults, +nil+ (the default here) for none
+    # @param mover_discount [Hash{String => Numeric}, nil] points taken off a player who changed team since the
+    #   season before, by position group (+"F"+, +"D"+, +"G"+), as +{"F" => 15, "G" => 15}+ (ADR 0056); +nil+ (the
+    #   default here) for none. The blend ignores a move, and movers land below projection.
     # @raise [ArgumentError] for an unknown game, no teams, or no starting slots
     def initialize(settings, missed_games: nil, goalie_roles: GOALIE_ROLES, cap_multiple: DEFAULT_CAP_MULTIPLE,
-      season_games: {}, calibration: nil)
+      season_games: {}, calibration: nil, mover_discount: nil)
       @game = game_of(settings[:game])
       @teams = Integer(settings.fetch(:size))
       raise ArgumentError, "a league needs at least one team" unless teams.positive?
@@ -198,6 +201,7 @@ module DraftTools
       @cap_multiple = cap_multiple
       @season_games = season_games
       @calibration = calibration
+      @mover_discount = mover_discount
     end
 
     # Positions: starting slots that hold one kind of player.
@@ -273,11 +277,14 @@ module DraftTools
     #   shown
     # @param goalie_seasons [Array<GoalieSeason>] every NHL goalie's seasons ({.goalie_seasons}), so a
     #   goalie's role is read against his teammates; without them roles come from share alone
+    # @param movers [Array<Integer>] ESPN IDs of players who changed team since the season before, for
+    #   +mover_discount+
     # @return [Result]
     # @raise [PoolTooSmall] if fewer players can be placed than the league has roster spots
-    def build(blended, eligibility:, history: [], goalie_seasons: [])
+    def build(blended, eligibility:, history: [], goalie_seasons: [], movers: [])
       raw = blended.to_h { [it.player_id, it.projected_points] }
       blended = calibrate(blended, eligibility)
+      blended = discount_movers(blended, eligibility, movers) if @mover_discount && movers.any?
       placed, unplaced = blended.partition { |b| eligible_positions(eligibility[b.player_id]).any? }
       spots = teams * (starting_slots.values.sum + bench)
       if placed.size < spots
@@ -331,6 +338,18 @@ module DraftTools
           intercept + slope * player.projected_points if intercept
         end
         scaled.empty? ? player : player.dup.tap { it.projected_points = scaled.max }
+      end
+    end
+
+    # Movers' points less the discount for their position group (a player in several takes the largest),
+    # never below zero.
+    def discount_movers(blended, eligibility, movers)
+      moved = movers.to_h { [it, true] }
+      blended.map do |player|
+        next player unless moved[player.player_id]
+
+        cut = position_groups(eligibility[player.player_id]).filter_map { @mover_discount[it] }.max
+        cut ? player.dup.tap { it.projected_points = [player.projected_points - cut, 0.0].max } : player
       end
     end
 

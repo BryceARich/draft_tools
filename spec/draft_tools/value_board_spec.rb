@@ -188,6 +188,22 @@ RSpec.describe DraftTools::ValueBoard do
       expect(rows[1].missed_games).to be(false)
     end
 
+    it "takes the mover discount off a player who changed team, by position group, never below zero" do
+      eligibility = {1 => %w[C F], 2 => %w[C F], 3 => %w[D], 4 => %w[G]}
+      players = [player(1, 100), player(2, 100), player(3, 100), player(4, 10)]
+      board = described_class.new(league("F" => 2, "D" => 1, "G" => 1), mover_discount: {"F" => 15, "G" => 15})
+      rows = by_id(board.build(players, eligibility: eligibility, movers: [1, 3, 4]))
+      expect(rows[1].projected_points).to eq(85.0)  # a forward who moved
+      expect(rows[2].projected_points).to eq(100.0) # a forward who stayed
+      expect(rows[3].projected_points).to eq(100.0) # a defenseman: no discount set for D
+      expect(rows[4].projected_points).to eq(0.0)   # floored at zero
+    end
+
+    it "leaves points alone with no mover discount" do
+      rows = by_id(described_class.new(league("C" => 1)).build([player(1, 100)], eligibility: {1 => %w[C]}, movers: [1]))
+      expect(rows[1].projected_points).to eq(100.0)
+    end
+
     it "gives goalies a role per season and flags only a drop" do
       eligibility = {1 => %w[G], 2 => %w[G], 3 => %w[G]}
       players = [player(1, 90, back: [1, 2]), player(2, 80, back: [1, 2]), player(3, 70, back: [1, 2])]
