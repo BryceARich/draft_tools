@@ -252,7 +252,7 @@ module DraftTools
         end
         query = request.params["q"].to_s.strip
         view "draft_board", locals: {game: game, league: league, season: season, session: session, query: query,
-                                     error: request.params["error"]}
+                                     error: request.params["error"] || session.notice}
       end
 
       # Runs one live-board action and goes back to the board; a refused action says why there.
@@ -266,9 +266,9 @@ module DraftTools
           when :undo then sessions.undo(session)
           when :reset then sessions.reset(session)
           when :team then sessions.choose_team(session, Integer(params["team_id"]))
-          when :auto then sessions.auto(session, params.fetch("strategy", "best_overall").to_sym)
+          when :auto then sessions.auto(session, params.fetch("strategy", "best_overall").to_s.to_sym)
           end
-        rescue ArgumentError => e
+        rescue ArgumentError, TypeError => e
           return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form("error" => e.message)}", 303)
         end
         request.redirect(draft_board_path(game, league), 303)

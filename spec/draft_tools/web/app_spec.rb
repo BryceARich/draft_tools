@@ -417,6 +417,23 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
     expect(last_response.body).to include("Live draft board", "Best available", "open slots", "Pick 1 of")
   end
 
+  it "answers a pick with no player ID with a message, not an error page" do
+    post "#{base}/pick"
+    expect(last_response.status).to eq(303)
+    follow_redirect!
+    expect(last_response.body).to include("alert")
+  end
+
+  it "keeps the saved picks that still fit and says how many did not" do
+    sessions = DraftTools::Web::DraftSessions.new(store: nil, reviews: DraftTools::Web::DemoReviewSource.new)
+    draft = DraftTools::LiveDraft.new(DraftTools::Web::DemoReviewSource.new.snapshot(:hockey, 1, season: 2026))
+    first = draft.available.first.player_id
+    notice = sessions.send(:restore, draft, [first, -1, -2])
+    expect(draft.picks.map(&:player_id)).to eq([first])
+    expect(notice).to include("2 saved picks no longer fit", "pick 2")
+    expect(sessions.send(:restore, DraftTools::LiveDraft.new(draft.snapshot), [first])).to be_nil
+  end
+
   it "marks a pick, moves the clock and takes it back" do
     get base
     first = last_response.body[/name="player_id" value="(\d+)"/, 1]

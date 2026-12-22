@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "monitor"
+
 module DraftTools
   module Web
     # The drafts in progress on the live board, one per league and season (ADR 0046). Each is a
@@ -13,7 +15,9 @@ module DraftTools
       #   @return [LiveDraft]
       # @!attribute [r] my_team_id
       #   @return [Integer, nil] the team the user picks for
-      Session = Struct.new(:draft, :my_team_id, :key, keyword_init: true)
+      #   @!attribute [r] notice
+      #   @return [String, nil] something to tell the user, such as saved picks that could not be restored
+      Session = Struct.new(:draft, :my_team_id, :key, :notice, keyword_init: true)
 
       # @param store [SnapshotStore]
       # @param reviews [#snapshot] builds a snapshot when none is saved ({ReviewSource}, {DemoReviewSource})
@@ -21,6 +25,7 @@ module DraftTools
         @store = store
         @reviews = reviews
         @sessions = {}
+        @lock = Monitor.new # requests run on several threads; one draft change at a time
         @demo = reviews.respond_to?(:demo?) && reviews.demo?
       end
 
@@ -34,7 +39,7 @@ module DraftTools
       # @raise [ScoringRules::UnsupportedFormat] for a categories league
       def fetch(game, league, season)
         key = [game, league[:league_id], season]
-        @sessions[key] ||= open_session(game, league, season, key)
+        @lock.synchronize { @sessions[key] ||= open_session(game, league, season, key) }
       end
 
       # Picks a player for the team on the clock.
@@ -44,15 +49,19 @@ module DraftTools
       # @return [void]
       # @raise [ArgumentError] as {LiveDraft#pick}
       def pick(session, player_id)
-        session.draft.pick(player_id)
-        persist(session)
+        @lock.synchronize do
+          session.draft.pick(player_id)
+          persist(session)
+        end
       end
 
       # @param session [Session]
       # @return [void]
       def undo(session)
-        session.draft.undo
-        persist(session)
+        @lock.synchronize do
+          session.draft.undo
+          persist(session)
+        end
       end
 
       # Makes every other team's picks until the user's team is on the clock.
@@ -64,8 +73,10 @@ module DraftTools
       def auto(session, strategy)
         raise ArgumentError, "choose your team first" unless session.my_team_id
 
-        session.draft.auto_until_turn(team_id: session.my_team_id, strategy: strategy)
-        persist(session)
+        @lock.synchronize do
+          session.draft.auto_until_turn(team_id: session.my_team_id, strategy: strategy)
+          persist(session)
+        end
       end
 
       # @param session [Session]
@@ -75,8 +86,10 @@ module DraftTools
       def choose_team(session, team_id)
         raise ArgumentError, "no such team" unless session.draft.snapshot.teams.any? { it[:id] == team_id }
 
-        session.my_team_id = team_id
-        persist(session)
+        @lock.synchronize do
+          session.my_team_id = team_id
+          persist(session)
+        end
       end
 
       # Starts the draft over.
@@ -84,8 +97,11 @@ module DraftTools
       # @param session [Session]
       # @return [void]
       def reset(session)
-        session.draft = LiveDraft.new(session.draft.snapshot)
-        persist(session)
+        @lock.synchronize do
+          session.draft = LiveDraft.new(session.draft.snapshot)
+          session.notice = nil
+          persist(session)
+        end
       end
 
       private
@@ -97,11 +113,19 @@ module DraftTools
 
         saved = @store.progress(game, league[:league_id], season) unless @demo
         draft = LiveDraft.new(snapshot)
-        Array(saved && saved[:picks]).each { draft.pick(it) }
-        Session.new(draft: draft, my_team_id: (saved && saved[:my_team_id]) || snapshot.my_team_id, key: key)
-      rescue ArgumentError
-        # A saved pick no longer fits the snapshot: start over rather than refuse to open.
-        Session.new(draft: LiveDraft.new(snapshot), my_team_id: snapshot.my_team_id, key: key)
+        notice = restore(draft, Array(saved && saved[:picks]))
+        Session.new(draft: draft, my_team_id: (saved && saved[:my_team_id]) || snapshot.my_team_id, key: key, notice: notice)
+      end
+
+      # Replays saved picks, stopping at the first one that no longer fits the snapshot (it was
+      # rebuilt since). Keeps the picks that fit and says how many were lost.
+      def restore(draft, picks)
+        picks.each_with_index do |player_id, index|
+          draft.pick(player_id)
+        rescue ArgumentError
+          return "#{picks.size - index} saved pick#{"s" if picks.size - index != 1} no longer fit the board (it was rebuilt), so the draft restarts from pick #{index + 1}."
+        end
+        nil
       end
 
       def build(game, league, season)

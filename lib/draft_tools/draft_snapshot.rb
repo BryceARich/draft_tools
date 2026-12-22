@@ -101,8 +101,9 @@ module DraftTools
     # @raise [InsideRepo] if +path+ is in a git working tree, since a snapshot can hold licensed data
     def save(path)
       dir = File.expand_path(File.dirname(path))
-      FileUtils.mkdir_p(dir)
       raise InsideRepo, "a snapshot holds licensed data: keep it outside any git repo" if inside_repo?(dir)
+
+      FileUtils.mkdir_p(dir)
 
       File.write(path, JSON.pretty_generate(to_h))
       path
@@ -130,7 +131,8 @@ module DraftTools
 
     def inside_repo?(dir)
       dir = File.dirname(dir) until Dir.exist?(dir)
-      system("git", "-C", dir, "rev-parse", "--is-inside-work-tree", out: File::NULL, err: File::NULL)
+      # Only a clean "not a work tree" answer is safe: git missing (nil) counts as inside.
+      system("git", "-C", dir, "rev-parse", "--is-inside-work-tree", out: File::NULL, err: File::NULL) != false
     end
   end
 end

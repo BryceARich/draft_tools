@@ -108,4 +108,13 @@ RSpec.describe DraftTools::DraftSnapshot do
       expect { snapshot.save(File.join(dir, "s.json")) }.to raise_error(described_class::InsideRepo)
     end
   end
+
+  it "treats a missing git as unsafe and leaves no folder behind" do
+    Dir.mktmpdir do |dir|
+      target = File.join(dir, "new", "s.json")
+      allow(snapshot).to receive(:system).and_return(nil)
+      expect { snapshot.save(target) }.to raise_error(described_class::InsideRepo)
+      expect(Dir.exist?(File.dirname(target))).to be(false)
+    end
+  end
 end
