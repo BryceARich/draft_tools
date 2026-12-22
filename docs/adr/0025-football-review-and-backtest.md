@@ -53,21 +53,22 @@ app shell routes both games to the same pages, and the league page links both.
 
 ## Findings on the maintainer's real leagues
 
-Aggregates for the 2025 season, two 12-team snake drafts, league totals in points (no names, IDs or rosters):
+Re-run on 2026-12-22 with the rules ADR 0051 added (position limits enforced, a displaced team takes our board's best player left), on 58 team-seasons (two 12-team and 10-team snake drafts, 2022-2025, aggregates only). Per team-season, points. "Lineup" is the best lineup from a team's picks under the league's starting slots (the position-count approximation; the exact one is PR 62), which matters for football because lineups are weekly and players collide for slots.
 
-| Strategy | League A | League B |
-|---|---|---|
-| Actual picks | 29,808 | 28,126 |
-| Our board, for slots still needed | 32,670 (+10%) | 31,401 (+12%) |
-| Best overall by blended points | 40,907 (+37%) | 38,018 (+35%) |
-| Earliest drafted | 29,808 | 28,126 |
-| Everyone drafts ours | 30,600 (+3%) | 29,095 (+3%) |
+| Rules | Our board: pick total | Our board: lineup | Best overall: pick total | Best overall: lineup |
+|---|---|---|---|---|
+| Actual picks (reference) | 2481 | 1757 | | |
+| Before: no limits, earliest-drafted replay | 2456 | 1474 | 2968 | 473 |
+| After: limits, board replay | 2541 | 1650 | 2668 | 1430 |
+| After, same kind added | 2506 | 1616 | 2741 | 1496 |
+| After, same kind and projection | 2532 | 1632 | 2727 | 1492 |
 
-Our board beats the real picks one team at a time, as it did in hockey. But "best overall by blended
-points" beats the board by far more than the board beats the draft, and when every team drafts ours the
-league total is only 3% above the real one. This ADR does **not** act on that: it may mean the slot-aware
-value logic costs football points, or that one team's edge in the replay mostly comes from the other eleven
-teams being left as they drafted. It is a follow-up question, not part of running football.
+- **The earlier finding was mostly an artifact.** With no position limits, "best overall by blended points" drafted rosters with no usable lineup (473 lineup points against 1757 for the real picks) and looked 20% ahead on pick total. With the limits it is 1430 on lineup and 8% ahead on pick total.
+- **Our board beats the real picks on pick total (+2.4%) but trails them on lineup (-6.1%).** It beats the real picks 69% of the time on pick total and 59% on lineup. In the same room, with every other team also using our board: 2410 / 1715 for our board against 2332 / 1702 for the real picks.
+- **Same kind does not help football** the way it does hockey (pick total 2541 to 2506), but projection ranking recovers most of it.
+- Football lineups are weekly, so the lineup is the measure that decides football changes (ADR 0051 item 5); bye weeks will matter for bench value (a later follow-up, not built).
+
+This ADR does **not** act on these findings; it makes football run. The gap between pick total and lineup is the follow-up question.
 
 ## Alternatives considered
 
