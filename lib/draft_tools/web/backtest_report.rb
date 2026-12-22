@@ -18,6 +18,9 @@ module DraftTools
         highest_drafted: "Earliest drafted in the real draft"
       }.freeze
 
+      # @return [Backtest] the replay this report is about, for callers that run their own strategies
+      attr_reader :backtest
+
       # @param backtest [Backtest]
       # @param names [Hash{Integer => String}] ESPN player ID => name
       # @param teams [Hash{Integer => String}] team ID => name

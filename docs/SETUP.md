@@ -32,6 +32,7 @@ cookies. For your own leagues, set the ESPN cookies in that shell first (step 1 
 | Start sessions for them (Claude desktop app) | `/spawn_unblocked [max] [--dry-run]` |
 | Check changelog fragments (CI) / print what they'd compile to | `script/changelog check` / `script/changelog preview` |
 | Check ADR files (CI) | `script/adr-index check` |
+| Re-run ADR 0051's matched late-round test on your own leagues (ESPN cookies; output outside the repo) | `OUT=DIR ROOM=real\|same script/late_gap_matched.rb` |
 | Compile fragments into `CHANGELOG.md` and rewrite the ADR index (maintainer, on `main`) | `script/changelog compile C2`, then refresh `docs/RESUME.md` |
 
 ## Protecting `main` (maintainer, once)

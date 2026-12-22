@@ -212,15 +212,15 @@ The maintainer's own team (10 team-seasons across the two leagues, so small numb
 
 The own team shows the same shape as all teams: behind in rounds 11-16, ahead in 17-22, and a tail of late picks that score under 20 points which the real picks almost never have.
 
-- **The gap is left in rounds 11-16 only**, about -4 points a pick over rounds 11-22 (178 against 174), and only in 2025-26 (166.4 against 157.0); in 2022-24 rounds 11-22 are level (185.9 against 186.0).
+- **The gap is left in rounds 11-16 only**, about -4 points a pick over rounds 11-22 (178 against 174), and mainly in 2025-26 (166.4 against 157.0, 31 team-seasons); in 2022-24 rounds 11-22 are level (185.9 against 186.0).
 - **A likely explanation is busts, not position.** Rounds 11-22 position shares are close (forwards 58% and 55%, defensemen 33% and 30%, goalies 10% and 15%). But 10% of our late picks score under 20 points against 2% of the real picks (forwards 14% against 2%, goalies 15% against 5%, defensemen none). Those players were projected near 199 points, so the board believed in them. Leaving them out lifts our late picks to 193.8 a pick against the real picks' 181.0 (+13), but that cut picks on the result: it removes 10% of our picks and 2% of theirs, so it favors our board and is not a test. It shows where the gap sits, not what causes it.
 - **Why it matters:** the projections include players who then barely played (injured, sent down, left the league). The maintainer sees that news at the draft; the board does not.
 
 ### Is the late gap just the price of our early lead?
 
-The maintainer's question: do we overperform so much early that later rounds are bound to look worse against the real draft? Tested by copying the real picks for the first rounds and using our board only after, for each team-season (76, drafting shape on, hockey pick total, one team changed at a time). Reproduce with `script/late_gap_matched.rb` (your own leagues, ESPN cookies; `ROOM=real` or `ROOM=same`).
+The maintainer's question: do we overperform so much early that later rounds are bound to look worse against the real draft? Tested by copying the real picks for the first rounds and using our board only after, for each team-season (76, drafting shape on, hockey pick total, one team changed at a time). Reproduce with `script/late_gap_matched.rb` (your own leagues, ESPN cookies; `ROOM=real` or `ROOM=same`, and `OUT=` a folder outside the repo). From round 11 our board takes over a roster built by the real picks with the goalies-first shape applied, which may itself cost some of the points in rounds 11-16.
 
-**Answer: in the real room, pooled, copying the early picks did not close the gap, and the gap sits wholly in 2025-26. In 2022-24 it is not there. In the same room it is not there at all, so the cause is open.**
+**Answer: in the real room, pooled, copying the early picks did not close the gap, and the pooled gap comes from 2025-26 (31 team-seasons). In 2022-24 it is not there. In the same room it is not there at all, so the cause is open.**
 
 Real room (the other teams draft as they did), average points a team-season, difference from the real picks. "Matched" copies the real picks through round 10, then uses our board:
 

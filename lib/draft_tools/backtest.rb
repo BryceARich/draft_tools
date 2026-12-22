@@ -115,6 +115,9 @@ module DraftTools
       unknown = Array(shape) - SHAPES
       raise ArgumentError, "unknown drafting shape #{unknown.first.inspect}" if unknown.any?
 
+      @options = {picks: picks, board: board, eligibility: eligibility, points: points, starting_slots: starting_slots,
+        flex: flex, games: games, season_games: season_games, position_limits: position_limits, displaced: displaced,
+        same_kind: same_kind, shape: shape, ranking: ranking}.freeze
       @shape = Array(shape)
       @displaced = displaced
       @same_kind = same_kind
@@ -132,6 +135,12 @@ module DraftTools
       @flex = flex
       @drafted_rank = @picks.reject(&:keeper).to_h { [it.player_id, it.overall_pick] }
     end
+
+    # The arguments this replay was built with, so another one can start from the same data with a rule
+    # changed: +Backtest.new(**backtest.options, shape: [...])+.
+    #
+    # @return [Hash{Symbol => Object}]
+    attr_reader :options
 
     # Every team in the draft.
     #
