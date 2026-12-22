@@ -169,6 +169,7 @@ tie on lineup. What this shows about distortions:
   so the result is not one league's.
 - **The board's edge is a lineup edge, not a pick-total edge.** It wins by lineup 58% of the time but
   by all picks only 49%, which fits its depth picks scoring less (over-pricing, above).
+  Per item 5, the lineup is a diagnostic for hockey; the pick total is the measure.
 
 **A positional standard for a displaced team (the maintainer's idea).** A human who wanted a goalie
 this turn still takes a goalie when theirs is gone. Modelled as: a team whose real pick was taken
@@ -224,9 +225,15 @@ Approved by the maintainer in the thread, built as the separate tickets listed u
    settings that favors forwards; if the rules change, the valuation follows. Bench caps by position
    come from the limits (item 1) and, for defensemen, from the number of bench slots rather than a
    cap multiple.
-5. **Judge the change by lineup points, not points per pick** (#57). The backtest also reports each team's
-   best lineup from its picks under the league's slots, so a bench player counts only as much as he
-   fills in.
+5. **Judge hockey changes on the pick total; use the best lineup for football** (#57). The backtest can
+   also score each team's best lineup from its picks under the league's slots (PR 62), so a bench player
+   counts only as much as he fills in. The maintainer decided this applies to football, where lineups are
+   set weekly and players collide for the same slots, and carries little or no weight in hockey: lineups
+   are set nightly, on about 90% of nights every rostered player who plays can start, and a season-long
+   lineup undercounts depth and credits only two goalies, so it undercounts the four-starter goalie plan
+   the maintainer wants. The backtest page shows the lineup column for football only. Hockey changes are
+   judged on the pick total, with the position limits (item 1) guarding the mix, so a roster cannot
+   win by piling up one position. The lineup stays available as a diagnostic for hockey.
 6. **Compare in the same room and say what a displaced team does. Done:** PR 55. A displaced team
    takes its own board's best player left, not the earliest drafted, by default (`displaced:` keeps
    the old rule for comparison), and the backtest page shows the real picks and our board in the same
@@ -234,18 +241,28 @@ Approved by the maintainer in the thread, built as the separate tickets listed u
    and should not be quoted without that.
 7. **Acceptance.** On the same 10 league-seasons, with the weights fitted on some seasons and checked
    on the others as ADR 0045 does: no loss in rounds 1-10 or in the same-room rounds 11-22, and a higher
-   lineup total than today's board. If the held-out check fails, items 2 to 4 are not kept; items 1
+   pick total than today's board. If the held-out check fails, items 2 to 4 are not kept; items 1
    and 6 stand regardless. The late-round gap is judged in the same room, since that is where it
-   is already closed today, so the real test is the lineup total.
+   is already closed today, so the real test is the pick total. For football the same test uses the
+   best lineup (item 5).
 
 8. **Keep a positional-standard rule for a displaced team as a comparison.** `displaced: :position` takes
    the board's best player of the kind the team was after (goalie, defenseman or forward). It stays
-   off by default: it lifts the lineup total about 1% and the share of teams the board beats from 58%
-   to 76%, but moves the late gap by under 1 point a pick. Built with item 6's code, next to it (#59).
+   off by default: it lifts the pick total about 0.4% (0.6% with `displaced: :projection`) and the share of teams the board
+   beats by lineup from 60% to 70%, and moves the late gap by under 3 points a pick. Built with item 6's code,
+   next to it (#59, PR 63): it is a filter (`same_kind:`) that combines with each ranking
+   (`:board`, `:projection`, `:earliest`), not a rival rule, and helps with all three. The best
+   combination so far is same kind with `:projection`: 4791 pick total, against 4768 today.
 9. **Report the board against every team, not only the maintainer's** (#58). The backtest page shows the
-   per-team lineup comparison (which teams the board beats, by draft position), since the maintainer's
+   per-team comparison on the pick total (which teams the board beats, by draft position; the lineup
+   too for football), since the maintainer's
    team is its hardest case and not the typical one.
-10. **Not decided here:** modelling a team change, line placement and recent team trends. The team-change
+10. **Football follow-up, not built: weekly bench value with bye weeks.** For football the best lineup
+   should value a bench player by the weeks he replaces a starter, and bye weeks are known in advance,
+   so which starter a bench player replaces, and in which week, can be predicted. This is a weekly
+   lineup model and applies to football only; hockey does not need it. It needs its own ticket
+   when football work starts (not filed now).
+11. **Not decided here:** modelling a team change, line placement and recent team trends. The team-change
    finding above is small for the late gap but systematic; it is proposed as its own ticket,
    [#56](https://github.com/BryceARich/draft_tools/issues/56).
 
