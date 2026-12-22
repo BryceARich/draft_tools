@@ -102,6 +102,20 @@ module DraftTools
         File.rename(temp, path) # a crash mid-write leaves the old file whole, not half a new one
       end
 
+      # Copies the saved snapshot and progress aside (never deleted), before a refresh replaces them and
+      # loses picks.
+      #
+      # @param game [Symbol]
+      # @param league_id [Integer]
+      # @param season [Integer]
+      # @return [String, nil] the stamp added to the copies' names (+.replaced-<time>+), or +nil+ if there was nothing to copy
+      def set_aside(game, league_id, season)
+        stamp = "replaced-#{Time.now.to_i}"
+        existing = [snapshot_path(game, league_id, season), progress_path(game, league_id, season)].select { File.exist?(it) }
+        existing.each { FileUtils.cp(it, "#{it}.#{stamp}") }
+        stamp if existing.any?
+      end
+
       private
 
       def snapshot_path(game, league_id, season)

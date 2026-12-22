@@ -84,12 +84,15 @@ module DraftTools
           session.refresh_error = nil
         end
         Thread.new do
-          snapshot = @reviews.snapshot(game, league[:league_id], season: season, league_name: league[:name])
-          raise ArgumentError, "ESPN returned no draft to rebuild the board from" unless snapshot
+          snapshot = @reviews.snapshot(game, league[:league_id], season: season, league_name: league[:name], fresh: true)
+          raise ArgumentError, "no draft" unless snapshot
 
           @lock.synchronize { swap_in(session, snapshot) }
-        rescue => e
-          @lock.synchronize { session.refresh_error = "Refresh failed, so the board still has the old data: #{e.message}" }
+        rescue Exception => e # rubocop:disable Lint/RescueException
+          # Whatever went wrong, the refresh must end and say so; the page never shows the raw message (it can
+          # hold the ESPN URL with the league ID, or local paths), only what kind of failure it was (ADR 0020).
+          warn "draft_tools: refresh #{e.class}\n  #{Array(e.backtrace).first(5).join("\n  ")}"
+          @lock.synchronize { session.refresh_error = "Refresh failed, so the board still has the old data. #{failure_reason(e)}" }
         ensure
           @lock.synchronize { session.refreshing = false }
         end
@@ -153,6 +156,7 @@ module DraftTools
         @lock.synchronize do
           session.draft = LiveDraft.new(session.draft.snapshot)
           session.notice = nil
+          session.refresh_error = nil
           persist(session)
         end
       end
@@ -175,14 +179,41 @@ module DraftTools
 
       # Replaces the session's draft with one over +snapshot+, replaying the picks made so far.
       def swap_in(session, snapshot)
+        old = session.draft.snapshot
         picks = session.draft.picks.map(&:player_id)
         draft = LiveDraft.new(snapshot)
-        notice = restore(draft, picks)&.sub("(it was rebuilt)", "(the data was refreshed)")
+        lost = restore(draft, picks)
+        notes = []
+        if lost
+          kept = @store.set_aside(*session.key)
+          notes << lost.sub("(it was rebuilt)", "(the data was refreshed)") +
+            (kept ? " The old snapshot and picks were kept beside the saved files, ending in .#{kept}." : "")
+        end
+        notes << "The team order changed, so the picks already made now follow the new order." if picks.any? && old.teams.map { it[:id] } != snapshot.teams.map { it[:id] }
+        mine = session.my_team_id
+        if mine && snapshot.teams.none? { it[:id] == mine }
+          session.my_team_id = snapshot.my_team_id
+          notes << "Your team is no longer in the league's team list, so choose it again."
+        end
         @store.save(snapshot)
-        session.notice = notice
+        session.notice = notes.empty? ? nil : notes.join(" ")
         session.draft = draft
         session.updated_at = Time.now
-        persist(session)
+        begin
+          persist(session)
+        rescue SystemCallError, IOError
+          session.notice = [session.notice, "The board was refreshed, but its progress could not be saved."].compact.join(" ")
+        end
+      end
+
+      # What kind of failure it was, in words that name no URL, path or ID.
+      def failure_reason(error)
+        case error
+        when SportsIngest::AuthError then "ESPN didn't accept your cookies; they have probably expired."
+        when SportsIngest::Error then "ESPN couldn't be reached, or sent something this app doesn't recognise."
+        when ScoringRules::UnsupportedFormat, ValueBoard::PoolTooSmall then "ESPN's data for this league can't be used to build a board."
+        else "Something unexpected went wrong; the server's log has the details."
+        end
       end
 
       # Replays saved picks, stopping at the first one that no longer fits the snapshot (it was

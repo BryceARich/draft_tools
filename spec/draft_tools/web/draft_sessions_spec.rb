@@ -17,8 +17,10 @@ RSpec.describe DraftTools::Web::DraftSessions, "#refresh" do
   let(:source) do
     Class.new do
       attr_accessor :queue, :gate
+      attr_reader :last_options
 
-      def snapshot(*, **)
+      def snapshot(*, **options)
+        @last_options = options
         gate&.pop
         item = queue.shift
         raise item if item.is_a?(Exception)
@@ -38,6 +40,7 @@ RSpec.describe DraftTools::Web::DraftSessions, "#refresh" do
     sessions.fetch(:hockey, league, 2027)
   end
 
+  before { allow(sessions).to receive(:warn) } # the failure log line
   after { FileUtils.remove_entry(dir) }
 
   it "swaps in the new snapshot and replays the picks made so far" do
@@ -72,11 +75,82 @@ RSpec.describe DraftTools::Web::DraftSessions, "#refresh" do
   it "leaves the old snapshot and draft alone when ESPN fails, and says why" do
     sessions.pick(session, 1)
     old = session.draft
-    source.queue = [SportsIngest::AuthError.new("cookies rejected", source: :espn)]
+    source.queue = [SportsIngest::AuthError.new("rejected https://espn.example/apis/leagues/9?x=1", source: :espn)]
     sessions.refresh(session, :hockey, league, 2027).join
     expect(session.draft).to equal(old)
-    expect(session.refresh_error).to include("old data", "cookies rejected")
+    expect(session.refresh_error).to include("old data", "cookies")
+    expect(session.refresh_error).not_to include("https://", "leagues/9")
     expect(session.refreshing).to be(false)
+  end
+
+  it "reads ESPN fresh, past the gem's cache" do
+    session
+    source.queue = [snapshot([player(1, 90.0)])]
+    sessions.refresh(session, :hockey, league, 2027).join
+    expect(source.last_options).to include(fresh: true)
+  end
+
+  it "ends and says so when something other than a StandardError is raised" do
+    session
+    source.queue = [Exception.new("boom /Users/someone/secret")]
+    sessions.refresh(session, :hockey, league, 2027).join
+    expect(session.refreshing).to be(false)
+    expect(session.refresh_error).to include("old data", "log")
+    expect(session.refresh_error).not_to include("/Users")
+  end
+
+  it "keeps the old snapshot and picks beside the saved files when picks are lost" do
+    sessions.pick(session, 1)
+    sessions.pick(session, 4)
+    source.queue = [snapshot([player(1, 90.0)])]
+    sessions.refresh(session, :hockey, league, 2027).join
+    expect(Dir.glob(File.join(dir, "{snapshots,progress}", "*.replaced-*")).size).to eq(2)
+    expect(session.notice).to include(".replaced-")
+  end
+
+  it "sets nothing aside when every pick still fits" do
+    sessions.pick(session, 1)
+    source.queue = [snapshot([player(1, 90.0)])]
+    sessions.refresh(session, :hockey, league, 2027).join
+    expect(Dir.glob(File.join(dir, "**", "*.replaced-*"))).to be_empty
+  end
+
+  it "clears a team choice the new snapshot no longer has, and says so" do
+    sessions.choose_team(session, 2)
+    other = DraftTools::DraftSnapshot.new(game: :hockey, season: 2027, league_id: 9, starting_slots: {"C" => 1},
+      teams: [{id: 7, name: "X"}, {id: 8, name: "Y"}], players: [player(1, 90.0)])
+    source.queue = [other]
+    sessions.refresh(session, :hockey, league, 2027).join
+    expect(session.my_team_id).to be_nil
+    expect(session.notice).to include("choose it again")
+  end
+
+  it "says when the team order changed under picks already made" do
+    sessions.pick(session, 1)
+    reordered = DraftTools::DraftSnapshot.new(game: :hockey, season: 2027, league_id: 9, starting_slots: {"C" => 1},
+      teams: [{id: 2, name: "B"}, {id: 1, name: "A"}], players: [player(1, 90.0)])
+    source.queue = [reordered]
+    sessions.refresh(session, :hockey, league, 2027).join
+    expect(session.notice).to include("team order changed")
+  end
+
+  it "reports a refreshed board whose progress could not be saved as refreshed, not as failed" do
+    sessions.pick(session, 1)
+    source.queue = [snapshot([player(1, 95.0)])]
+    allow(store).to receive(:save_progress).and_raise(Errno::ENOSPC)
+    sessions.refresh(session, :hockey, league, 2027).join
+    expect(session.refresh_error).to be_nil
+    expect(session.draft.player(1).value).to eq(95.0)
+    expect(session.notice).to include("could not be saved")
+  end
+
+  it "forgets an old refresh error when the draft is started over" do
+    session
+    source.queue = [SportsIngest::Error.new("down", source: :espn)]
+    sessions.refresh(session, :hockey, league, 2027).join
+    expect(session.refresh_error).not_to be_nil
+    sessions.reset(session)
+    expect(session.refresh_error).to be_nil
   end
 
   it "does nothing while a refresh is already running" do

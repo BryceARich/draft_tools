@@ -33,7 +33,10 @@ even if ESPN is slow or down.
   drafts. `DraftSnapshot` is the consumer side of that: when the library's snapshot lands, `bin/snapshot`
   can read it instead of building the board itself.
 - **Fetch live from ESPN during the draft.** Needs the network at the worst time, and a draft's own
-  data is ESPN's, not ours to poll.
+  data is ESPN's, not ours to poll. (A **Refresh data** button, #76, does fetch during a draft, but only
+  when the person presses it, once, in the background, so the draft never waits on ESPN and nothing polls.
+  It reads past the library's cache so it cannot return old data, replays the picks onto the new snapshot,
+  and a failure leaves the old board in place.)
 - **A CLI instead of a page.** Searching a player pool while a clock runs is faster with the page.
 
 ## Consequences
@@ -52,3 +55,11 @@ even if ESPN is slow or down.
 - Keepers are supported in the data (`keepers`) but `bin/snapshot` doesn't read them yet.
 - The slot-need rule is the one in `Backtest#open_slots`, copied rather than shared so PRs don't conflict;
   a later change can merge them.
+- **A position column is dimmed ("no open slot") by the same greedy slot rule**, which fills a player's
+  most specific slot first and never moves him later. A team holding a C/LW player in the C slot may show
+  LW as full when moving him would open it. The label is deliberately soft; the columns still list the
+  players and Take still works. The rule itself is #80's to change.
+- **Refresh data (#76)** keeps the old snapshot and picks beside the saved files (`.replaced-<time>`, never
+  deleted) whenever a refresh loses picks. If the new snapshot no longer lists the user's team, the choice is
+  cleared; if the team order changed, the board says the picks now follow the new order. Errors show only
+  their kind, never ESPN's text (ADR 0020).
