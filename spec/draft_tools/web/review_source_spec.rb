@@ -326,6 +326,17 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     expect(guard.(options).snapshot(:hockey, 55, season: 2026).players.map(&:player_id)).not_to start_with(4)
   end
 
+  it "spares a player who missed last season but played in an earlier one when the option looks at the history" do
+    allow(pool).to receive(:projected_stats).with(seasons: [2025])
+      .and_return([line(1, 2025, 40), line(2, 2025, 30), line(3, 2025, 20), line(4, 2025, 45)])
+    allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_return([line(1, 2024, 38), line(2, 2024, 28), line(3, 2024, 18)])
+    allow(pool).to receive(:actual_stats).with(seasons: [2023]).and_return([line(4, 2023, 40)])
+    build = ->(scope) { described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" },
+      board_options: {availability: {unproven: 0.5, seen_in: scope}}).snapshot(:hockey, 55, season: 2026) }
+    expect(build.(:last_season).players.map(&:player_id)).not_to start_with(4)
+    expect(build.(:history).players.first.player_id).to eq(4)
+  end
+
   it "refuses a league that isn't scored by points" do
     allow(settings_reader).to receive(:fetch).and_return(settings.merge(scoring_type: "H2H_CATEGORY"))
     expect { source.snapshot(:hockey, 55, season: 2026) }.to raise_error(DraftTools::ScoringRules::UnsupportedFormat)

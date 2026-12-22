@@ -157,16 +157,18 @@ module DraftTools
         value_board = ValueBoard.new(settings, calibration: (ValueBoard::CALIBRATION if hockey),
           **(hockey ? @board_options : {}))
         board = value_board.build(blended, eligibility: eligibility, history: history,
-          last_season_games: (last_season_games(past.last, game) if hockey)).rows
+          seen: (seen_players(past, game) if hockey)).rows
         [board, eligibility, value_board, projected_lines, past]
       end
 
-      # Games each player played the season before, for the availability option. A player with no line, or
-      # a line without the games stat, is left out and counts as unproven; the result is empty if the season
+      # IDs of players who played (at least one game) in the seasons the availability option looks at: the
+      # season before by default, or any of the past seasons with +seen_in: :history+. Empty if the season
       # could not be read, and the option then does nothing.
-      def last_season_games(lines, game)
+      def seen_players(past, game)
         stat = GAMES_PLAYED_STAT.fetch(game)
-        (lines || []).filter_map { [it.player_id, it.stats[stat].to_f] if it.stats.key?(stat) }.to_h
+        scope = @board_options.dig(:availability, :seen_in) || :last_season
+        lines = (scope == :history) ? past.flatten : Array(past.last)
+        lines.select { it.stats[stat].to_f.positive? }.to_set(&:player_id)
       end
 
       # A season's actual stat lines, by start year; none for a season ESPN doesn't keep.

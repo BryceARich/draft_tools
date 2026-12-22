@@ -6,59 +6,62 @@
 
 ## Context
 
-[ADR 0051](0051-bench-and-goalie-valuation.md) found that the board's late picks (rounds 11-22) hold a tail of players who score under 20 points: 10% of our late picks against 2% of the real picks (all teams), though the board projected them near 199 points. This ADR looks for what those players have in common that the board can know on draft day.
+The board's late picks (rounds 11-22) hold a tail of players who score under 20 points: in the late-round re-check in [ADR 0051](0051-bench-and-goalie-valuation.md) (a pending PR when this was written) 10% of our late picks against 2% of the real picks (all teams), though the board projected them near 199 points. This ADR looks for what those players have in common that the board can know on draft day.
 
-ESPN's injury status is not usable for this yet: `sports_ingest` reads it only from current rosters (`Rosters`), not from the player pool, and not for past seasons, so a backtest cannot see it. What the pool does carry for every past draft is last season's stat line. So the test uses that.
+ESPN's injury status is not usable for this yet: `sports_ingest` reads it only from current rosters (`Rosters`), not from the player pool, and not for past seasons, so a backtest cannot see it. What the pool does carry for every past draft is the stat lines of the seasons before. So the test uses those. #74 stays open for the injury-status part.
 
 ## Findings
 
-Our late picks in the real room, by what the board could see last season (76 team-seasons, aggregates only):
+Our late picks in the real room by what the board could see last season (76 team-seasons, drafting shape on, aggregates only):
 
-| Last season | Our late picks | Share | Points a pick | Projected | Under 20 points | Real picks' share |
+| Period | Last season | Our late picks | Share | Points a pick | Under 20 points | Real picks: share, points a pick |
 |---|---|---|---|---|---|---|
-| No stats line | 66 | 7.2% | 9.9 | 193 | 94% | 1.1% (10 picks, 75.5 points) |
-| Under 30 games | 12 | 1.3% | 149.3 | 198 | 42% | 4.9% |
-| 30-59 games | 255 | 28.0% | 189.2 | 186 | 1% | 32.5% |
-| 60+ games | 579 | 63.5% | 186.8 | 190 | 4% | 61.5% |
+| 2022-24 | No stats line | 33 | 6.1% | 15.8 | 91% | 0.9%, 109.1 |
+| 2022-24 | Under 30 games | 11 | 2.0% | 152.5 | 45% | 5.9%, 147.0 |
+| 2022-24 | 30-59 games | 205 | 38.0% | 194.5 | 0.5% | 43.1%, 184.8 |
+| 2022-24 | 60+ games | 291 | 53.9% | 200.7 | 4% | 50.0%, 192.9 |
+| 2025-26 | No stats line | 33 | 8.9% | 4.0 | 97% | 1.3%, 41.9 |
+| 2025-26 | Under 30 games | 1 | 0.3% | 113.2 | 0% | 3.5%, 146.1 |
+| 2025-26 | 30-59 games | 50 | 13.4% | 167.3 | 2% | 16.9%, 190.0 |
+| 2025-26 | 60+ games | 288 | 77.4% | 172.8 | 4% | 78.2%, 164.3 |
 
-Players with no stats line last season (rookies, players back from another league, players who sat out) are 7% of our late picks and almost all of the busts: the blend has no history for them and falls back to ESPN's projection, which is high. The real picks rarely take them.
+- **Two thirds of our late busts** (under 20 points) are players with no stats line last season: 67% over both periods (71% in 2025-26, 62% in 2022-24). The rest are spread over the 60+ games group (about 4% of it), which this option does not touch.
+- **The 66 flagged picks are only 10 distinct players**, 6 in 2022-24 and 5 in 2025-26 (one in both). The board drafts the same few players again in each of the 76 team-seasons, so the evidence is ten players, not 66 independent ones.
+- The blend has no history for them and falls back to ESPN's projection, which is high. The real picks rarely take them (about 1%).
 
 ## Decision
 
-We will add an `availability:` option to `ValueBoard`, off by default: `{unproven: 0.5}` multiplies the points of a player with no stats line last season by 0.5. `ReviewSource` takes it through `board_options:` for hockey and reads last season's games from the lines it already fetches. If last season can't be read, nothing is discounted.
+We will add an `availability:` option to `ValueBoard`, off by default: `{unproven: 0.5}` multiplies the points of a player who has not played a game in the seasons it looks at by 0.5. `seen_in:` picks those seasons: `:last_season` (the default) or `:history`, any of the three before. `ReviewSource` takes it through `board_options:` for hockey and works out who has played from the lines it already fetches. If the seasons can't be read, nothing is discounted. `Result#unproven` lists the players cut; nothing on the board page shows it yet.
 
-Measured as the maintainer's rule asks: kept only because it improves both periods, in both rooms.
+Hockey, 76 team-seasons, one team on our board at a time, drafting shape on. Real room: the other teams draft as they did. Same room: every other team drafts by our board. Late = rounds 11-22. Columns are 2022-24, 2025-26 and all.
 
-Hockey, 76 team-seasons, one team on our board at a time. Real room: the other teams draft as they did. Same room: every other team drafts by our board. Rounds 11-22 are the "late" rounds.
-
-| Room | Measure | Period | Before | After (`unproven: 0.5`) |
+| Room | Measure | Before | No games last season | No games in any of the 3 seasons before |
 |---|---|---|---|---|
-| Real | Pick total | 2022-24 | 5224 | 5343 |
-| Real | Pick total | 2025-26 | 4203 | 4407 |
-| Real | Pick total | All | 4807 | 4961 |
-| Real | Late points a pick | 2022-24 | 186.0 | 196.3 |
-| Real | Late points a pick | 2025-26 | 157.0 | 170.5 |
-| Real | Late picks under 20 points | All | 10.2% | 3.8% |
-| Same | Pick total | 2022-24 | 4942 | 5021 |
-| Same | Pick total | 2025-26 | 4278 | 4339 |
-| Same | Late points a pick | 2022-24 | 183.7 | 189.8 |
-| Same | Late points a pick | 2025-26 | 163.7 | 165.9 |
+| Real | Pick total | 5224 / 4203 / 4807 | 5343 / 4407 / 4961 | 5283 / 4214 / 4847 |
+| Real | Late points a pick | 186.0 / 157.0 / 174.2 | 196.3 / 170.5 / 185.8 | 190.7 / 157.4 / 177.1 |
+| Real | Late picks under 20 points | 8.9 / 12.1 / 10.2 % | 3.9 / 3.8 / 3.8 % | 6.3 / 12.1 / 8.7 % |
+| Same | Pick total | 4942 / 4278 / 4671 | 5021 / 4339 / 4743 | 4968 / 4282 / 4688 |
+| Same | Late points a pick | 183.7 / 163.7 / 175.5 | 189.8 / 165.9 / 180.1 | 185.2 / 164.0 / 176.5 |
+| Same | Late picks under 20 points | 5.7 / 2.7 / 4.5 % | 2.2 / 1.6 / 2.0 % | 5.0 / 2.7 / 4.1 % |
 
-For comparison the real picks' pick total is 4690 and their late points a pick are 185.9 (2022-24) and 166.3 (2025-26) in the real room, so the late gap in ADR 0051 turns into a lead (196.3 and 170.5).
+Without the drafting shape (the live board has no such option), the real room is: pick total 5176 / 4175 / 4768 before, 5298 / 4362 / 4916 with no games last season, 5241 / 4183 / 4810 with no games in any of the three seasons; late points a pick 186.7 / 153.3 / 173.1, 195.7 / 165.6 / 183.4 and 189.2 / 153.6 / 174.7. The same room gives the same picture (4940 / 4278 / 4670, 5019 / 4339 / 4741, 4961 / 4277 / 4682). The result does not depend on the shape.
 
-Variants tried on the same data: a factor of 0.25 is the same as 0.5 (4959 against 4961), and adding a discount of 0.8 for players with under 30 games last season adds little (4984, but 2025-26 falls from 4407 to 4398 in the real room and nothing changes in the same room), so it is not kept.
+- **No games last season improves every row in both periods and both rooms.** It is **promising but not independently confirmed**: the factor was chosen and measured on the same drafts, and 10 players carry it.
+- **No games in any of the three seasons** (rookies and newcomers only) is safer but barely helps in 2025-26 (4214 against 4203; only one such pick in that period), so it fails the "improves both periods" bar. It covers about a fifth of the busts.
+- **Whether to also discount a returning veteran who missed last year is left to the maintainer.** [ADR 0041](0041-expected-games-override.md) decided against automatic injury adjustments; the last-season version does exactly that for a veteran with a missed year (one such player fell from 4th to 240th on the board). Only the history version stays inside ADR 0041.
+- For comparison the real picks' pick total is 4690 and their late points a pick are 185.9 (2022-24) and 166.3 (2025-26) in the real room.
 
 ## Alternatives considered
 
-- **Exclude the player outright (factor 0).** A factor of 0.25 already does as well as 0.5, so the extra severity buys nothing, and a real prospect who is going to play would never be suggested.
-- **Discount thin seasons (under 30 games).** Tried, adds nothing reliable (above).
-- **ESPN's injury status.** Not in the player pool and not available for past seasons, so it cannot be tested in a backtest. It would need `sports_ingest` to carry it on the pool's lines, and drafts from now on to save it; it is the better signal for the live board and is left as a follow-up.
-- **Turn it on by default now.** Held for the maintainer: it changes every snapshot and backtest, and the baselines in other ADRs. It is one line, `board_options: {availability: {unproven: 0.5}}` as `ReviewSource`'s default.
+- **Exclude the player outright (factor 0).** A factor of 0.25 gave the same result as 0.5 (4959 against 4961), so extra severity buys nothing.
+- **Discount thin seasons (under 30 games).** Tried; adds nothing reliable (4984 against 4961 in all, and 2025-26 slightly down), so it is not kept.
+- **ESPN's injury status.** Not in the player pool and not available for past seasons, so it cannot be tested in a backtest. It would need `sports_ingest` to carry it and drafts from now on to save it. It is the better signal for the live board and is left under #74.
+- **Turn it on by default now.** Held for the maintainer: it changes every snapshot and backtest and the baselines in other ADRs. It is one line, `board_options: {availability: {unproven: 0.5, seen_in: ...}}` as `ReviewSource`'s default.
 
 ## Consequences
 
-- The factor is applied after the per-position calibration, to positive points only, and a line without the games stat counts as no line. The numbers above were measured with exactly this code (re-run after code review: identical). If last season can't be read, nothing is discounted.
 - Hockey only: football has no equivalent evidence, and the option is not passed for it.
-- The factor was chosen on the same 76 team-seasons it is measured on; both periods and both rooms improve, but it is a single fit. Use it with the first live drafts in mind.
-- A player with no stats line who does play (a real rookie) is discounted too; on the real picks that group averages 75.5 points, so the board will under-draft some of them.
-- Reproduce: for each past hockey season of your own leagues, build the board with and without `availability: {unproven: 0.5}`, replay each team once on our board in each room, and average the pick total and the late points a pick by period.
+- The factor is applied after the per-position calibration, to positive points only, and a player with a line but no games counts as unproven. If the seasons can't be read, nothing is discounted. The numbers above were measured with exactly this code.
+- A player with no stats line who does play (a real rookie) is discounted too; the real picks' version of this group averages 75.5 points, so the board will under-draft some of them. The discounted player is still on the board, only lower.
+- It has not been combined with the goalie weights (PR 66, unmerged). Both change points before values are computed, so they can stack; the combination is untested.
+- Reproduce: for each past hockey season of your own leagues, build the board with each setting, replay each team once on our board in each room, and average the pick total, the late points a pick and the share of late picks under 20 points by period.
