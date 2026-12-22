@@ -18,6 +18,16 @@
       <strong><%= format("%.1f", report.same_room_summary[:totals].fetch(:real)) %></strong>,
       our board <strong><%= format("%.1f", report.same_room_summary[:totals].fetch(:ours)) %></strong>.
       When a team's real pick is taken first, it takes our board's best player left for a slot it needs.</p>
+    <h2>Every team, not only yours</h2>
+    <p class="note">Our board beats <strong><%= report.teams_beaten(:real) %></strong> of <%= report.team_rows.size %> teams on pick total in the real room and <strong><%= report.teams_beaten(:same) %></strong> in the same room. Your team is the hardest case, not the typical one.</p>
+    <table class="picks">
+      <thead><tr><th scope="col" class="num">Draft position</th><th scope="col">Team</th><th scope="col" class="num">Real picks</th><th scope="col" class="num">Our board</th><th scope="col" class="num">Same room: real picks</th><th scope="col" class="num">Same room: our board</th></tr></thead>
+      <tbody>
+        <% report.team_rows.each do |row| %>
+          <tr><td class="num"><%= row[:position] %></td><td><%= report.team(row[:team_id]) %></td><td class="num"><%= format("%.1f", row[:real]) %></td><td class="num"><%= format("%.1f", row[:ours]) %></td><td class="num"><%= format("%.1f", row[:same_real]) %></td><td class="num"><%= format("%.1f", row[:same_ours]) %></td></tr>
+        <% end %>
+      </tbody>
+    </table>
     <p class="note">If every team drafted this way instead:
       <% report.everyone.each do |key, total| %><%= DraftTools::Web::BacktestReport::STRATEGIES.fetch(key).downcase %> <strong><%= format("%.1f", total) %></strong>; <% end %></p>
     <table class="picks">

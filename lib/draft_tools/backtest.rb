@@ -109,6 +109,14 @@ module DraftTools
       @picks.map(&:team_id).uniq.sort
     end
 
+    # Each team's place in the draft: 1 for the team with the earliest real pick that isn't a keeper.
+    #
+    # @return [Hash{Integer => Integer}] team ID => draft position
+    def draft_positions
+      firsts = @picks.reject(&:keeper).group_by(&:team_id).transform_values { |picks| picks.map(&:overall_pick).min }
+      firsts.sort_by { |_, pick| pick }.each_with_index.to_h { |(team, _), index| [team, index + 1] }
+    end
+
     # One replay.
     #
     # @param strategies [Hash{Integer => Symbol}, Symbol] team ID => strategy, or one for every team;
