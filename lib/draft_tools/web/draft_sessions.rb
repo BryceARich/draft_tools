@@ -93,6 +93,7 @@ module DraftTools
           # hold the ESPN URL with the league ID, or local paths), only what kind of failure it was (ADR 0020).
           warn "draft_tools: refresh #{e.class}\n  #{Array(e.backtrace).first(5).join("\n  ")}"
           @lock.synchronize { session.refresh_error = "Refresh failed, so the board still has the old data. #{failure_reason(e)}" }
+          raise unless e.is_a?(StandardError) # an interrupt still stops the thread, after it said so
         ensure
           @lock.synchronize { session.refreshing = false }
         end
@@ -191,11 +192,10 @@ module DraftTools
         end
         notes << "The team order changed, so the picks already made now follow the new order." if picks.any? && old.teams.map { it[:id] } != snapshot.teams.map { it[:id] }
         mine = session.my_team_id
-        if mine && snapshot.teams.none? { it[:id] == mine }
-          session.my_team_id = snapshot.my_team_id
-          notes << "Your team is no longer in the league's team list, so choose it again."
-        end
-        @store.save(snapshot)
+        mine_gone = mine && snapshot.teams.none? { it[:id] == mine }
+        notes << "Your team is no longer in the league's team list, so choose it again." if mine_gone
+        @store.save(snapshot) # the last step that can fail before the session changes
+        session.my_team_id = snapshot.my_team_id if mine_gone
         session.notice = notes.empty? ? nil : notes.join(" ")
         session.draft = draft
         session.updated_at = Time.now

@@ -110,10 +110,13 @@ module DraftTools
       # @param season [Integer]
       # @return [String, nil] the stamp added to the copies' names (+.replaced-<time>+), or +nil+ if there was nothing to copy
       def set_aside(game, league_id, season)
-        stamp = "replaced-#{Time.now.to_i}"
         existing = [snapshot_path(game, league_id, season), progress_path(game, league_id, season)].select { File.exist?(it) }
+        return if existing.empty?
+
+        stamp = "replaced-#{Time.now.strftime("%Y%m%d-%H%M%S-%6N")}"
+        stamp = stamp.succ while existing.any? { File.exist?("#{it}.#{stamp}") } # never overwrite an earlier copy
         existing.each { FileUtils.cp(it, "#{it}.#{stamp}") }
-        stamp if existing.any?
+        stamp
       end
 
       private

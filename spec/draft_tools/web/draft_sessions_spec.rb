@@ -93,7 +93,9 @@ RSpec.describe DraftTools::Web::DraftSessions, "#refresh" do
   it "ends and says so when something other than a StandardError is raised" do
     session
     source.queue = [Exception.new("boom /Users/someone/secret")]
-    sessions.refresh(session, :hockey, league, 2027).join
+    thread = sessions.refresh(session, :hockey, league, 2027)
+    thread.report_on_exception = false
+    expect { thread.join }.to raise_error(Exception, /boom/) # an interrupt still stops the thread
     expect(session.refreshing).to be(false)
     expect(session.refresh_error).to include("old data", "log")
     expect(session.refresh_error).not_to include("/Users")

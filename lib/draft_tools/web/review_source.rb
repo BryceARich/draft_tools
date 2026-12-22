@@ -89,8 +89,6 @@ module DraftTools
       # @param season [Integer] ESPN's season ID, a past one
       # @return [BacktestReport]
       # @raise [SportsIngest::NotFound] if the league has no draft for +season+
-      # @param fresh [Boolean] read ESPN directly, past the gem's cache, so a refresh can't come back with
-      #   old data (and fails if ESPN can't be reached)
       # @raise [SportsIngest::AuthError] if the cookies are missing or ESPN rejects them
       # @raise [ScoringRules::UnsupportedFormat] for a league that isn't scored by points
       # @raise [ValueBoard::PoolTooSmall] if ESPN's player pool is missing players
@@ -123,6 +121,8 @@ module DraftTools
       # @param season [Integer] ESPN's season ID of the draft
       # @param league_name [String, nil] the league's name, kept in the snapshot for listing
       # @return [DraftSnapshot]
+      # @param fresh [Boolean] read ESPN directly, past the gem's cache, so a refresh can't come back with
+      #   old data (and fails if ESPN can't be reached)
       # @raise [SportsIngest::AuthError] if the cookies are missing or ESPN rejects them
       # @raise [ScoringRules::UnsupportedFormat] for a league that isn't scored by points
       # @raise [ValueBoard::PoolTooSmall] if ESPN's player pool is missing players

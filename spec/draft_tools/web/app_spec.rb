@@ -695,15 +695,19 @@ RSpec.describe DraftTools::Web::App, "live draft board refresh button" do
     expect(last_response.body).to include("no longer fit the board")
   end
 
-  it "starts a refresh from the button and says Updated when it is done" do
+  it "says Updated when a refresh is done" do
+    sessions.refresh(session, :hockey, {league_id: league_id, name: "L"}, 2027).join
+    get base
+    expect(last_response.body).to include("Updated ")
+    expect(session.refresh_error).to be_nil
+  end
+
+  it "answers the button with a redirect at once, the work running on a thread" do
     session
     post "#{base}/refresh"
     expect(last_response.status).to eq(303)
     deadline = Time.now + 5
     sleep 0.05 while session.refreshing && Time.now < deadline
-    get base
-    expect(last_response.body).to include("Updated ")
-    expect(session.refresh_error).to be_nil
   end
 
   it "hides the button offline" do
