@@ -301,6 +301,18 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     expect(snapshot.players.map(&:name)).to include("Invented 4")
   end
 
+  it "discounts a player with no line last season when the availability option is on, and not otherwise" do
+    allow(pool).to receive(:projected_stats).with(seasons: [2025])
+      .and_return([line(1, 2025, 40), line(2, 2025, 30), line(3, 2025, 20), line(4, 2025, 45)])
+    allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_return([line(1, 2024, 38), line(2, 2024, 28), line(3, 2024, 18)])
+    plain = source.snapshot(:hockey, 55, season: 2026)
+    guarded = described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" },
+      board_options: {availability: {unproven: 0.5}}).snapshot(:hockey, 55, season: 2026)
+    expect(plain.players.first.player_id).to eq(4) # the board believes the projection
+    expect(guarded.players.map(&:player_id)).not_to start_with(4) # player 4 has no line last season
+    expect(guarded.players.find { it.player_id == 4 }.projected_points).to be < plain.players.find { it.player_id == 4 }.projected_points
+  end
+
   it "refuses a league that isn't scored by points" do
     allow(settings_reader).to receive(:fetch).and_return(settings.merge(scoring_type: "H2H_CATEGORY"))
     expect { source.snapshot(:hockey, 55, season: 2026) }.to raise_error(DraftTools::ScoringRules::UnsupportedFormat)

@@ -30,9 +30,11 @@ module DraftTools
       # @param client [#call] builds a +SportsIngest::ESPN::Read::Client+ for a game Symbol
       # @param pool [#call] builds a +SportsIngest::ESPN::Read::PlayerPool+ for a game Symbol
       # @param swid [#call] returns the configured SWID String, or +nil+
+      # @param board_options [Hash] extra {ValueBoard} options for the board, such as +availability:+ (hockey only)
       def initialize(client: ->(game) { SportsIngest::ESPN::Read::Client.new(game: game) },
         pool: ->(game) { SportsIngest::ESPN::Read::PlayerPool.new(game: game) },
-        swid: -> { SportsIngest.configuration.espn_swid&.reveal })
+        swid: -> { SportsIngest.configuration.espn_swid&.reveal }, board_options: {})
+        @board_options = board_options
         @client = client
         @pool = pool
         @swid = swid
@@ -151,12 +153,22 @@ module DraftTools
         blended = ProjectionBlend.new(rules).blend(projected: tool.rescore(projected_lines), history: history,
           season: start)
         eligibility = ValueBoard.eligibility(projected_lines, *past.reverse)
-        value_board = ValueBoard.new(settings, calibration: (ValueBoard::CALIBRATION if game == :hockey))
-        board = value_board.build(blended, eligibility: eligibility, history: history).rows
+        hockey = game == :hockey
+        value_board = ValueBoard.new(settings, calibration: (ValueBoard::CALIBRATION if hockey),
+          **(hockey ? @board_options : {}))
+        board = value_board.build(blended, eligibility: eligibility, history: history,
+          last_season_games: (last_season_games(past.last, game) if hockey)).rows
         [board, eligibility, value_board, projected_lines, past]
       end
 
       # A season's actual stat lines, by start year; none for a season ESPN doesn't keep.
+      # Games each player played the season before (+nil+ for a player with no line), for the availability
+      # option; empty if the season could not be read.
+      def last_season_games(lines, game)
+        stat = GAMES_PLAYED_STAT.fetch(game)
+        (lines || []).to_h { [it.player_id, it.stats[stat].to_f] }
+      end
+
       def season_lines(pool, start)
         pool.actual_stats(seasons: [start])
       rescue SportsIngest::NotFound

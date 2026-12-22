@@ -180,9 +180,12 @@ module DraftTools
     # @param calibration [Hash{String => Array(Float, Float)}, nil] +"F"+, +"D"+ and +"G"+ =>
     #   +[intercept, slope]+ applied to blended points before values are computed; {CALIBRATION} for the
     #   fitted defaults, +nil+ (the default here) for none
+    # @param availability [Hash{Symbol => Numeric}, nil] what to do with a player the board cannot expect to play,
+    #   known at draft time from the season before (ADR 0074): +:unproven+ multiplies the points of a player
+    #   with no line (no games) last season, as +{unproven: 0.5}+; +nil+ (the default here) for none
     # @raise [ArgumentError] for an unknown game, no teams, or no starting slots
     def initialize(settings, missed_games: nil, goalie_roles: GOALIE_ROLES, cap_multiple: DEFAULT_CAP_MULTIPLE,
-      season_games: {}, calibration: nil)
+      season_games: {}, calibration: nil, availability: nil)
       @game = game_of(settings[:game])
       @teams = Integer(settings.fetch(:size))
       raise ArgumentError, "a league needs at least one team" unless teams.positive?
@@ -198,6 +201,7 @@ module DraftTools
       @cap_multiple = cap_multiple
       @season_games = season_games
       @calibration = calibration
+      @availability = availability
     end
 
     # Positions: starting slots that hold one kind of player.
@@ -275,9 +279,10 @@ module DraftTools
     #   goalie's role is read against his teammates; without them roles come from share alone
     # @return [Result]
     # @raise [PoolTooSmall] if fewer players can be placed than the league has roster spots
-    def build(blended, eligibility:, history: [], goalie_seasons: [])
+    def build(blended, eligibility:, history: [], goalie_seasons: [], last_season_games: nil)
       raw = blended.to_h { [it.player_id, it.projected_points] }
       blended = calibrate(blended, eligibility)
+      blended = discount_unavailable(blended, last_season_games) if @availability && last_season_games&.any?
       placed, unplaced = blended.partition { |b| eligible_positions(eligibility[b.player_id]).any? }
       spots = teams * (starting_slots.values.sum + bench)
       if placed.size < spots
@@ -331,6 +336,16 @@ module DraftTools
           intercept + slope * player.projected_points if intercept
         end
         scaled.empty? ? player : player.dup.tap { it.projected_points = scaled.max }
+      end
+    end
+
+    # Points of a player with no line last season, scaled by the +:unproven+ factor; everyone else untouched.
+    def discount_unavailable(blended, last_season_games)
+      factor = @availability[:unproven]
+      return blended unless factor
+
+      blended.map do |player|
+        last_season_games.key?(player.player_id) ? player : player.dup.tap { it.projected_points = player.projected_points * factor }
       end
     end
 
