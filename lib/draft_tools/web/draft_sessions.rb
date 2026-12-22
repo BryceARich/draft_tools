@@ -25,7 +25,12 @@ module DraftTools
         @store = store
         @reviews = reviews
         @sessions = {}
-        @lock = Monitor.new # requests run on several threads; one draft change at a time
+        # The server handles several requests at once, each on its own thread. Two arriving together (a
+        # double-clicked Take) could both see a player as still available before either records the pick.
+        # Every method that changes a draft runs inside +@lock.synchronize+, which lets one thread in at a
+        # time and makes the others wait, so changes happen one after another. A Monitor, not a Mutex,
+        # because {#fetch} can be reached from inside another locked call. Reads need no lock.
+        @lock = Monitor.new
         @demo = reviews.respond_to?(:demo?) && reviews.demo?
       end
 
