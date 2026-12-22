@@ -109,12 +109,13 @@ module DraftTools
       @picks.map(&:team_id).uniq.sort
     end
 
-    # Each team's place in the draft: 1 for the team with the earliest real pick that isn't a keeper.
+    # Each team's place in the draft: 1 for the team with the earliest real pick that isn't a keeper. A team
+    # with no pick of its own (every player kept) goes last.
     #
     # @return [Hash{Integer => Integer}] team ID => draft position
     def draft_positions
       firsts = @picks.reject(&:keeper).group_by(&:team_id).transform_values { |picks| picks.map(&:overall_pick).min }
-      firsts.sort_by { |_, pick| pick }.each_with_index.to_h { |(team, _), index| [team, index + 1] }
+      team_ids.sort_by { [firsts.fetch(it, Float::INFINITY), it] }.each_with_index.to_h { |team, index| [team, index + 1] }
     end
 
     # One replay.

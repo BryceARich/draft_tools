@@ -24,6 +24,14 @@ RSpec.describe DraftTools::Web::BacktestReport do
 
   it "counts the teams our board beats in each room" do
     expect(report.teams_beaten(:real)).to eq(1)
-    expect(report.teams_beaten(:same)).to be_between(0, 2)
+    expect(report.teams_beaten(:same)).to eq(1)
+  end
+
+  it "puts a team that kept every player last, and still counts it" do
+    kept = pick_class.new(0, 3, 5, true)
+    picks = [pick_class.new(1, 2, 2), pick_class.new(2, 1, 1), kept]
+    backtest = DraftTools::Backtest.new(picks: picks, board: [line_class.new(1, 5.0, 100.0)],
+      eligibility: {1 => %w[C], 2 => %w[C], 5 => %w[C]}, points: {1 => 1, 2 => 2, 5 => 3}, starting_slots: {"C" => 1}, flex: {})
+    expect(backtest.draft_positions).to eq(2 => 1, 1 => 2, 3 => 3)
   end
 end

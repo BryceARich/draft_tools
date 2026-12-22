@@ -77,7 +77,7 @@ module DraftTools
       # @return [Integer] how many teams our board beats on pick total in that room
       def teams_beaten(room)
         real, ours = (room == :same) ? %i[same_real same_ours] : %i[real ours]
-        team_rows.count { it.fetch(ours) > it.fetch(real) }
+        team_rows.count { it.fetch(ours).round(1) > it.fetch(real).round(1) }
       end
 
       # @param id [Integer] team ID
