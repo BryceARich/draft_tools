@@ -92,11 +92,12 @@ module DraftTools
       # @param league_name [String, nil]
       # @return [DraftSnapshot]
       def snapshot(game, league_id, season:, league_name: nil)
-        players = @data[:players]
+        data = @fixtures.fetch(game)
+        players = data[:players]
         floor = players.group_by { it[:position] }.transform_values { |list| list.map { it[:projected] }.min }
         DraftSnapshot.new(game: game, season: season, league_id: league_id, league_name: league_name,
-          teams: @data[:teams].map { {id: it[:id], name: it[:name]} }, my_team_id: @data[:my_team_id],
-          starting_slots: BACKTEST_SLOTS, bench: 2, flex: {},
+          teams: data[:teams].map { {id: it[:id], name: it[:name]} }, my_team_id: data[:my_team_id],
+          starting_slots: (game == :football) ? FOOTBALL_BACKTEST_SLOTS : BACKTEST_SLOTS, bench: 2, flex: {},
           players: players.map do |player|
             DraftSnapshot::Player.new(player_id: player[:player_id], name: player[:name], slots: [player[:position]],
               projected_points: player[:projected].to_f, value: (player[:projected] - floor.fetch(player[:position])).to_f)
