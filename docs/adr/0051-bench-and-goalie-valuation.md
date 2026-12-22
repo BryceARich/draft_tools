@@ -1,6 +1,6 @@
 # 0051. Value bench players and goalies by role, and enforce roster limits in the backtest
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-21
 - **Issue:** #51
 
@@ -193,7 +193,7 @@ of a team's best lineup count, so a bench player's season mostly doesn't.
 
 ## Decision
 
-Proposed, for the maintainer to approve before any code:
+Approved by the maintainer in the thread, built as the separate tickets listed under each item:
 
 1. **Enforce position limits in the backtest and pick suggestions. Done:** PR 53, with PR 54 for
    ESPN's bench and flex entries (approved by the maintainer in the thread). `Backtest` takes
@@ -202,7 +202,7 @@ Proposed, for the maintainer to approve before any code:
    team's roster, keepers included. Strategies added later (PR 47's tiers, PR 48's custom ones) must
    apply the same check. The numbers above already include it.
 2. **Value a goalie by role, not by his points alone, with role from last season's status and news
-   where we have it.** Expected points get weighted by role: a clear starter at full value, a shared
+   where we have it** (#60). Expected points get weighted by role: a clear starter at full value, a shared
    goalie at the shared role's share of games, a backup at the backup's. The role is last season's games
    share ([ADR 0005](0005-value-over-replacement.md), [ADR 0045](0045-shrink-predictions-per-position.md))
    adjusted by what we know now: the maintainer's expected-games setting
@@ -211,7 +211,7 @@ Proposed, for the maintainer to approve before any code:
    the board does not guess it. The target is four true starters or tandem goalies: past the goalie
    starting slots a goalie is bench insurance, taken only if he was a clear starter last season, never
    beyond the roster limit.
-3. **Draft the maintainer's shape.** Fill the goalie slots first, up to the limit only for clear
+3. **Draft the maintainer's shape** (#61, with item 4). Fill the goalie slots first, up to the limit only for clear
    starters; take the defensemen the starting slots need and no more; every utility and bench spot is
    a forward unless a defenseman's expected points beat every forward still on the board.
    Today's board does not do this on purpose: its bench pass counts bench slots for any position up to
@@ -224,7 +224,7 @@ Proposed, for the maintainer to approve before any code:
    settings that favors forwards; if the rules change, the valuation follows. Bench caps by position
    come from the limits (item 1) and, for defensemen, from the number of bench slots rather than a
    cap multiple.
-5. **Judge the change by lineup points, not points per pick.** The backtest also reports each team's
+5. **Judge the change by lineup points, not points per pick** (#57). The backtest also reports each team's
    best lineup from its picks under the league's slots, so a bench player counts only as much as he
    fills in.
 6. **Compare in the same room and say what a displaced team does. Done:** PR 55. A displaced team
@@ -241,8 +241,8 @@ Proposed, for the maintainer to approve before any code:
 8. **Keep a positional-standard rule for a displaced team as a comparison.** `displaced: :position` takes
    the board's best player of the kind the team was after (goalie, defenseman or forward). It stays
    off by default: it lifts the lineup total about 1% and the share of teams the board beats from 58%
-   to 76%, but moves the late gap by under 1 point a pick. Built with item 6's code, next to it.
-9. **Report the board against every team, not only the maintainer's.** The backtest page shows the
+   to 76%, but moves the late gap by under 1 point a pick. Built with item 6's code, next to it (#59).
+9. **Report the board against every team, not only the maintainer's** (#58). The backtest page shows the
    per-team lineup comparison (which teams the board beats, by draft position), since the maintainer's
    team is its hardest case and not the typical one.
 10. **Not decided here:** modelling a team change, line placement and recent team trends. The team-change
