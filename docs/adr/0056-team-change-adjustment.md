@@ -63,6 +63,28 @@ The maintainer asked whether moves to good teams are rewarded and moves to bad t
 - **Line mates cannot be tested.** sports_ingest has game logs and season totals but no shift or line data, so there is no way to name a mover's primary line mates. The team's offence level above is the stand-in, and it shows nothing.
 - **Verdict:** a feature keyed on the new team's strength or trend is not worth building. A line-mate feature would need a line-combination source (the free NHL shift charts, or a paid one) and is only worth that if the maintainer wants to pursue the mover gap further. The flat half-size discount (PR 70) stays an option.
 
+## Who improves after a move? (follow-up look, 2026-12-22)
+
+The maintainer asked whether the movers who beat expectation share anything knowable at draft time. Same 224 movers. "Improved" means a mover whose points less projection beat the average stayer's of his season and position (70 of 224, 31%).
+
+| Measure known at draft time | Improved (70) | Fell (154) |
+|---|---|---|
+| Projected points | 165.9 | 169.3 |
+| Points two seasons back | 65.5 | 68.3 |
+| Old team strength | 1513.5 | 1513.3 |
+| New team strength | 1400.5 | 1449.4 |
+| New team trend | 169.8 | 203.3 |
+
+| Group | Movers | Improved |
+|---|---|---|
+| Forwards | 150 | 25% |
+| Defensemen | 39 | 51% |
+| Goalies | 35 | 37% |
+
+- **Nothing predictive.** No measure correlates with the gap beyond 0.04 over all seasons, and the ones that look something on one period flip on the other: projection is +0.15 on 2022-24 and -0.28 on 2025-26, and the points ratio is -0.15 and +0.27. By projection third, the top, middle and lower thirds improve 35%, 25% and 33% of the time, with no order.
+- **Position is the only difference.** Defensemen improve about half the time and forwards a quarter, which is the forward and goalie penalty already in this ADR.
+- **Not tested:** age and career stage, and role (top six, power play), because the ESPN player lines carry neither and sports_ingest has no line or role data. A birth-date source would be the first thing to try if the maintainer wants to continue.
+
 ## Alternatives considered
 
 - **Skip it.** The effect on the error is 2% and the late-round gap is mostly explained already (ADR 0051). Cheapest, but leaves a systematic, consistent bias on about 17% of the pool.
