@@ -419,7 +419,7 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
 
   it "shows a column per position by default and keeps the single list as a toggle" do
     get base
-    expect(last_response.body).to include('class="pos-columns"', "By position", "One list")
+    expect(last_response.body).to include('class="pos-columns"', "By position", "One list", " pts</span>", " value</strong>", "replacement-level")
     expect(last_response.body).not_to include('class="picks"')
     get "#{base}?view=list"
     expect(last_response.body).to include('class="picks"')
