@@ -113,6 +113,12 @@ module DraftTools
         existing = [snapshot_path(game, league_id, season), progress_path(game, league_id, season)].select { File.exist?(it) }
         return if existing.empty?
 
+        # Repeated refreshes of the same files (say, saving keeps failing) reuse the copy already made.
+        same = existing.map { |path| Dir.glob("#{path}.replaced-*").max_by { File.mtime(it) } }
+        if same.none?(&:nil?) && existing.zip(same).all? { |path, copy| FileUtils.identical?(path, copy) }
+          return same.first[/replaced-[^.]*\z/]
+        end
+
         stamp = "replaced-#{Time.now.strftime("%Y%m%d-%H%M%S-%6N")}"
         stamp = stamp.succ while existing.any? { File.exist?("#{it}.#{stamp}") } # never overwrite an earlier copy
         existing.each { FileUtils.cp(it, "#{it}.#{stamp}") }

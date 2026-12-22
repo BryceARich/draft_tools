@@ -110,6 +110,21 @@ RSpec.describe DraftTools::Web::DraftSessions, "#refresh" do
     expect(session.notice).to include(".replaced-")
   end
 
+  it "reuses the copy it already made when the same files are set aside again" do
+    sessions.pick(session, 1)
+    sessions.pick(session, 4)
+    first = store.set_aside(:hockey, 9, 2027)
+    expect(store.set_aside(:hockey, 9, 2027)).to eq(first)
+    expect(Dir.glob(File.join(dir, "{snapshots,progress}", "*.replaced-*")).size).to eq(2)
+  end
+
+  it "ignores a saved team choice the snapshot does not have when a draft is opened" do
+    session
+    store.save_progress(:hockey, 9, 2027, picks: [], my_team_id: 99)
+    reopened = described_class.new(store: store, reviews: source).fetch(:hockey, league, 2027)
+    expect(reopened.my_team_id).to eq(session.draft.snapshot.my_team_id)
+  end
+
   it "sets nothing aside when every pick still fits" do
     sessions.pick(session, 1)
     source.queue = [snapshot([player(1, 90.0)])]

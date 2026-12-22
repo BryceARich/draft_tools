@@ -41,15 +41,21 @@
           </span>
         </form>
         <% if session.refreshing %><script>
-          // Reload to see the result, unless a search is half-typed: that would wipe it.
-          (function poll(left) {
-            if (left <= 0) { return; } // give up after ~5 minutes; reload by hand
+          // Reload to see the result, unless the page holds something unsent (a half-typed search, a changed
+          // menu): that would be lost. Stop after 5 minutes of waiting, counted across reloads.
+          (function poll() {
+            var started = Number(sessionStorage.getItem("refreshStarted") || Date.now());
+            sessionStorage.setItem("refreshStarted", started);
+            if (Date.now() - started > 300000) { return; }
             setTimeout(function () {
-              var typing = Array.prototype.some.call(document.querySelectorAll("input[name=q]"), function (i) { return i.value !== i.defaultValue; });
-              if (typing) { poll(left - 1); } else { location.reload(); }
+              var unsent = Array.prototype.some.call(document.querySelectorAll("input[name=q]"), function (i) { return i.value !== i.defaultValue; }) ||
+                Array.prototype.some.call(document.querySelectorAll("select"), function (s) {
+                  return Array.prototype.some.call(s.options, function (o) { return o.selected !== o.defaultSelected; });
+                });
+              if (unsent) { poll(); } else { location.reload(); }
             }, 2000);
-          })(150);
-        </script><% end %>
+          })();
+        </script><% else %><script>sessionStorage.removeItem("refreshStarted");</script><% end %>
       <% end %>
     </div>
     <% if session.refresh_error %><p class="error" role="alert"><%= session.refresh_error %></p><% end %>

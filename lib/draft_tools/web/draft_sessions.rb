@@ -174,7 +174,9 @@ module DraftTools
         notice = restore(draft, Array(saved && saved[:picks])) ||
           (saved && saved[:damaged] && "The saved picks file couldn't be read, so the draft starts over. The old file was kept as #{saved[:damaged]}.")
         updated = @demo ? nil : (@store.modified_at(game, league[:league_id], season) || Time.now)
-        Session.new(draft: draft, my_team_id: (saved && saved[:my_team_id]) || snapshot.my_team_id, key: key, notice: notice,
+        team = saved && saved[:my_team_id]
+        team = nil unless snapshot.teams.any? { it[:id] == team } # a saved choice the snapshot no longer has
+        Session.new(draft: draft, my_team_id: team || snapshot.my_team_id, key: key, notice: notice,
           refreshing: false, updated_at: updated)
       end
 

@@ -679,7 +679,7 @@ RSpec.describe DraftTools::Web::App, "live draft board refresh button" do
   it "shows Refreshing…, disables the button, and reloads itself while a refresh runs" do
     session.refreshing = true
     get base
-    expect(last_response.body).to include("Refreshing…", "location.reload")
+    expect(last_response.body).to include("Refreshing…", "location.reload", "refreshStarted", "defaultSelected")
     expect(last_response.body).to match(/<button disabled>Refresh data/)
   end
 

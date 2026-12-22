@@ -49,6 +49,20 @@ Claude sessions never import it. Repository admins can bypass it on their own PR
 pull_request`), because GitHub does not allow approving your own PR. If a workflow job is renamed, update
 the `context` names in the file and re-import.
 
+## Getting back picks a refresh lost
+
+When the Refresh data button loses picks (a player is missing from ESPN's new pool), the board says so and
+copies the old files beside the saved ones, with `.replaced-<date>-<time>` added to their names. They sit in
+`$DRAFT_TOOLS_DIR` (default `~/.draft_tools`): `snapshots/<game>-<league>-<season>.json` and
+`progress/<game>-<league>-<season>.json`. To go back:
+
+1. Stop `bin/server`.
+2. In both folders, rename the newest `.replaced-` copy over the file without the suffix (`mv` the copy to
+   the plain name).
+3. Start `bin/server` again; the board opens on the old data with the old picks.
+
+Nothing deletes these copies.
+
 ## Where things live
 
 | Path | Contents |
