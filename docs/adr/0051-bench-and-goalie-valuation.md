@@ -192,6 +192,23 @@ same-room ones. What is left may be knowledge the board lacks (news, prospects, 
 backtest cannot test, or the yardstick: points per late pick counts every pick, but only the points
 of a team's best lineup count, so a bench player's season mostly doesn't.
 
+## Late-round gap re-check (2026-12-22)
+
+After the position limits, the board replay rule and the drafting shape, where does our board still trail your real picks? Real-picks room, drafting shape on, 76 team-seasons, average points a pick (aggregates only).
+
+| Rounds | Your picks | Our picks | Difference | Your picks' projection | Our picks' projection |
+|---|---|---|---|---|---|
+| 1-5 | 287.0 | 301.4 | +14.4 | 266.6 | 279.6 |
+| 6-10 | 223.9 | 242.0 | +18.1 | 205.6 | 226.5 |
+| 11-16 | 193.8 | 173.2 | -20.5 | 176.1 | 186.6 |
+| 17-22 | 162.1 | 175.1 | +13.0 | 152.2 | 191.3 |
+
+- **The gap is left in rounds 11-16 only**, about -4 points a pick over rounds 11-22 (178 against 174), in 2025-26 more than 2022-24 (166.4 against 157.0, then 185.9 against 186.0).
+- **It is busts, not position.** Rounds 11-22 position shares are close (forwards 58% and 55%, defensemen 33% and 30%, goalies 10% and 15%). But 10% of our late picks score under 20 points against 2% of yours (forwards 14% against 2%, goalies 15% against 5%, defensemen none). Those players were projected near 199 points, so the board believed in them. Leave them out and our late picks average 193.8 points a pick against your 181.0 (+13): the board picks better when the player plays.
+- **Why it matters:** the projections include players who then barely played (injured, sent down, left the league). You see that news at the draft; the board does not.
+
+**Decision:** the next lever is availability at draft time, not value. A ticket to test it would use ESPN's injury status and games played the season before to drop or discount a player the board cannot expect to play, and measure it by the share of late picks under 20 points and the late points a pick. Filed as a follow-up, `proposed`. Nothing is built here.
+
 ## Decision
 
 Approved by the maintainer in the thread, built as the separate tickets listed under each item:
