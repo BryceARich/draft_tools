@@ -246,7 +246,7 @@ Same room (every other team drafts by our board; "real picks" means that team ke
 
 - **Part of the early lead is given back.** In the real room our board leads by 163 after round 10 and ends 117 ahead, about 46 points given back in rounds 11-22 (rounds 11-16 give back 123, rounds 17-22 win back 78).
 - **Matching the early picks did not close the gap in the real room:** rounds 11-22 stay 56 below the real picks pooled (2080 against 2135), so spending the good late players early is not what produces it. But the pooled number is all 2025-26 (-153 there, +12 in 2022-24).
-- **The bust tail does not depend on the early picks.** Our board has about 1.2 to 1.3 picks a team under 20 points in rounds 11-22 against 0.2 for the real picks, with or without the early picks matched, and in both periods. It costs points only in 2025-26.
+- **The bust tail does not depend on the early picks.** Our board has about 1.2 to 1.3 picks a team under 20 points in rounds 11-22 against 0.2 for the real picks, with or without the early picks matched, and in both periods. The shortfall in rounds 11-22 is in 2025-26 only; whether busts cause it is not proven (the bust tail is there in both periods).
 - **In the same room there is no late gap**: our board is ahead in rounds 11-22 in both periods (+68 pooled, +81 matched). So the real-room shortfall depends on what the real teams leave for us, which this test cannot explain.
 - **Not settled:** the cause. Early-round spending is unlikely (matching did not help); the bust tail is a candidate but is also present in the period with no shortfall. One period carries the result, and 31 team-seasons is a small sample.
 
