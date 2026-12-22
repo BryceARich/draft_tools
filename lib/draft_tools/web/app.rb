@@ -102,6 +102,7 @@ module DraftTools
               r.post("auto") { draft_board_act(game, league, :auto) }
               r.post("team") { draft_board_act(game, league, :team) }
               r.post("reset") { draft_board_act(game, league, :reset) }
+              r.post("refresh") { draft_board_act(game, league, :refresh) }
             end
           end
 
@@ -246,7 +247,16 @@ module DraftTools
         session = board_session(game, league, season)
         query = request.params["q"].to_s.strip
         view "draft_board", locals: {game: game, league: league, season: season, session: session, query: query,
+                                     refresh: refresh_mode,
                                      error: request.params["error"] || session&.notice}
+      end
+
+      # +:hidden+ offline, +:disabled+ in the demo, otherwise +:enabled+: the Refresh data button.
+      def refresh_mode
+        sessions = opts[:sessions]
+        return :hidden if sessions.offline?
+
+        sessions.demo? ? :disabled : :enabled
       end
 
       # The live board only ever shows the current season's draft: the season picker is for browsing past
@@ -276,6 +286,7 @@ module DraftTools
           when :pick then sessions.pick(session, Integer(params["player_id"]))
           when :undo then sessions.undo(session)
           when :reset then sessions.reset(session)
+          when :refresh then sessions.refresh(session, game, league, board_season(game))
           when :team then sessions.choose_team(session, Integer(params["team_id"]))
           when :auto then sessions.auto(session, params.fetch("strategy", "best_overall").to_s.to_sym)
           end

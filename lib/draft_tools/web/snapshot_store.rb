@@ -44,6 +44,17 @@ module DraftTools
         snapshot.save(snapshot_path(snapshot.game, snapshot.league_id, snapshot.season))
       end
 
+      # When a snapshot was last saved.
+      #
+      # @param game [Symbol]
+      # @param league_id [Integer]
+      # @param season [Integer]
+      # @return [Time, nil] the file's modified time, or +nil+ if none is saved
+      def modified_at(game, league_id, season)
+        path = snapshot_path(game, league_id, season)
+        File.mtime(path) if File.exist?(path)
+      end
+
       # @param game [Symbol]
       # @return [Array<DraftSnapshot>] every saved snapshot for the game, newest season first
       def list(game)
@@ -141,6 +152,11 @@ module DraftTools
       # @return [Boolean] false
       def demo?
         false
+      end
+
+      # @return [Boolean] true: there is no ESPN to read
+      def offline?
+        true
       end
     end
   end

@@ -417,6 +417,14 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
     expect(last_response.body).to include("Live draft board", "Best available", "open slots", "Pick 1 of")
   end
 
+  it "shows a disabled Refresh data button with a note in the demo" do
+    get base
+    expect(last_response.body).to include("Refresh data", "Not available in demo mode")
+    expect(last_response.body).to match(/<button disabled>Refresh data/)
+    post "#{base}/refresh"
+    expect(last_response.status).to eq(303)
+  end
+
   it "answers a pick with no player ID with a message, not an error page" do
     post "#{base}/pick"
     expect(last_response.status).to eq(303)

@@ -17,7 +17,13 @@ module DraftTools
       #   @return [Integer, nil] the team the user picks for
       #   @!attribute [r] notice
       #   @return [String, nil] something to tell the user, such as saved picks that could not be restored
-      Session = Struct.new(:draft, :my_team_id, :key, :notice, keyword_init: true)
+      #   @!attribute [r] refreshing
+      #   @return [Boolean] whether a data refresh is running
+      #   @!attribute [r] refresh_error
+      #   @return [String, nil] why the last refresh failed; the old snapshot is still in use
+      #   @!attribute [r] updated_at
+      #   @return [Time, nil] when the snapshot was last saved or refreshed
+      Session = Struct.new(:draft, :my_team_id, :key, :notice, :refreshing, :refresh_error, :updated_at, keyword_init: true)
 
       # @param store [SnapshotStore]
       # @param reviews [#snapshot] builds a snapshot when none is saved ({ReviewSource}, {DemoReviewSource})
@@ -45,6 +51,48 @@ module DraftTools
       def fetch(game, league, season)
         key = [game, league[:league_id], season]
         @lock.synchronize { @sessions[key] ||= open_session(game, league, season, key) }
+      end
+
+      # @return [Boolean] whether this is the demo, which has no ESPN to refresh from
+      def demo?
+        @demo
+      end
+
+      # @return [Boolean] whether the server runs with no ESPN calls (+--offline+)
+      def offline?
+        @reviews.respond_to?(:offline?) && @reviews.offline?
+      end
+
+      # Rebuilds the league's snapshot from ESPN on a background thread, and when it is ready swaps it
+      # in, replaying the picks made so far onto it (a pick that no longer fits ends the replay, and the
+      # notice says how many were lost). Picks keep working on the old snapshot meanwhile. A failed
+      # build leaves the old snapshot and draft untouched and sets {Session#refresh_error}. Does
+      # nothing in the demo or offline, or while a refresh is already running.
+      #
+      # @param session [Session]
+      # @param game [Symbol]
+      # @param league [Hash] +:league_id+ and +:name+
+      # @param season [Integer]
+      # @return [Thread, nil] the running thread, or +nil+ when nothing was started
+      def refresh(session, game, league, season)
+        return if demo? || offline?
+
+        @lock.synchronize do
+          return if session.refreshing
+
+          session.refreshing = true
+          session.refresh_error = nil
+        end
+        Thread.new do
+          snapshot = @reviews.snapshot(game, league[:league_id], season: season, league_name: league[:name])
+          raise ArgumentError, "ESPN returned no draft to rebuild the board from" unless snapshot
+
+          @lock.synchronize { swap_in(session, snapshot) }
+        rescue => e
+          session.refresh_error = "Refresh failed, so the board still has the old data: #{e.message}"
+        ensure
+          session.refreshing = false
+        end
       end
 
       # Picks a player for the team on the clock.
@@ -120,7 +168,20 @@ module DraftTools
         draft = LiveDraft.new(snapshot)
         notice = restore(draft, Array(saved && saved[:picks])) ||
           (saved && saved[:damaged] && "The saved picks file couldn't be read, so the draft starts over. The old file was kept as #{saved[:damaged]}.")
-        Session.new(draft: draft, my_team_id: (saved && saved[:my_team_id]) || snapshot.my_team_id, key: key, notice: notice)
+        updated = @demo ? nil : (@store.modified_at(game, league[:league_id], season) || Time.now)
+        Session.new(draft: draft, my_team_id: (saved && saved[:my_team_id]) || snapshot.my_team_id, key: key, notice: notice,
+          refreshing: false, updated_at: updated)
+      end
+
+      # Replaces the session's draft with one over +snapshot+, replaying the picks made so far.
+      def swap_in(session, snapshot)
+        picks = session.draft.picks.map(&:player_id)
+        draft = LiveDraft.new(snapshot)
+        session.notice = restore(draft, picks)&.sub("(it was rebuilt)", "(the data was refreshed)")
+        @store.save(snapshot)
+        session.draft = draft
+        session.updated_at = Time.now
+        persist(session)
       end
 
       # Replays saved picks, stopping at the first one that no longer fits the snapshot (it was
