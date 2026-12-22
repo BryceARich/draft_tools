@@ -59,14 +59,17 @@ module DraftTools
       # @param game [Symbol]
       # @param league_id [Integer]
       # @param season [Integer]
-      # @return [Hash] +{picks: [player_id, ...], my_team_id: Integer, nil}+; empty picks if none saved
+      # @return [Hash] +{picks: [player_id, ...], my_team_id: Integer, nil}+; empty picks if none saved. A file
+      #   that can't be read is set aside (renamed, not deleted) and comes back with +:damaged+, the new name.
       def progress(game, league_id, season)
         path = progress_path(game, league_id, season)
         return {picks: [], my_team_id: nil} unless File.exist?(path)
 
         JSON.parse(File.read(path), symbolize_names: true)
       rescue JSON::ParserError
-        {picks: [], my_team_id: nil}
+        kept = "#{path}.damaged-#{Time.now.to_i}"
+        File.rename(path, kept)
+        {picks: [], my_team_id: nil, damaged: File.basename(kept)}
       end
 
       # Saves progress so a restart picks up where the draft was.
@@ -80,7 +83,9 @@ module DraftTools
       def save_progress(game, league_id, season, picks:, my_team_id:)
         path = progress_path(game, league_id, season)
         FileUtils.mkdir_p(File.dirname(path))
-        File.write(path, JSON.generate(picks: picks, my_team_id: my_team_id))
+        temp = "#{path}.tmp"
+        File.write(temp, JSON.generate(picks: picks, my_team_id: my_team_id))
+        File.rename(temp, path) # a crash mid-write leaves the old file whole, not half a new one
       end
 
       private
@@ -104,10 +109,10 @@ module DraftTools
       end
 
       # @param game [Symbol]
-      # @param season [Integer] unused: every saved season's league is listed once
+      # @param season [Integer] only leagues with a snapshot for this season are listed
       # @return [Array<Hash{Symbol => Object}>] +:league_id+, +:name+, +:size+
       def leagues(game, season:)
-        @store.list(game).uniq(&:league_id).map do |snap|
+        @store.list(game).select { it.season == season }.uniq(&:league_id).map do |snap|
           {league_id: snap.league_id, name: snap.league_name || "League #{snap.league_id}", size: snap.teams.size}
         end
       end

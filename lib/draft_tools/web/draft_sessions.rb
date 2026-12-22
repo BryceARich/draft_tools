@@ -118,7 +118,8 @@ module DraftTools
 
         saved = @store.progress(game, league[:league_id], season) unless @demo
         draft = LiveDraft.new(snapshot)
-        notice = restore(draft, Array(saved && saved[:picks]))
+        notice = restore(draft, Array(saved && saved[:picks])) ||
+          (saved && saved[:damaged] && "The saved picks file couldn't be read, so the draft starts over. The old file was kept as #{saved[:damaged]}.")
         Session.new(draft: draft, my_team_id: (saved && saved[:my_team_id]) || snapshot.my_team_id, key: key, notice: notice)
       end
 

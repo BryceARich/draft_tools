@@ -242,23 +242,34 @@ module DraftTools
 
       # The live board: the saved snapshot's draft, or a page saying there is none (offline, none saved).
       def draft_board_page(game, league)
-        season = season_for(game)
-        session = read(game, season) do
+        season = board_season(game)
+        session = board_session(game, league, season)
+        query = request.params["q"].to_s.strip
+        view "draft_board", locals: {game: game, league: league, season: season, session: session, query: query,
+                                     error: request.params["error"] || session&.notice}
+      end
+
+      # The live board only ever shows the current season's draft: the season picker is for browsing past
+      # reviews and backtests, not for a draft in progress.
+      def board_season(game)
+        Season.current(game, opts[:today].call)
+      end
+
+      # The draft session for the board's page and its buttons; an ESPN or league problem shows a page.
+      def board_session(game, league, season)
+        read(game, season) do
           opts[:sessions].fetch(game, league, season)
         rescue ScoringRules::UnsupportedFormat
           request.halt(unsupported_format_page)
         rescue ValueBoard::PoolTooSmall
           request.halt(not_found_page("ESPN's player list for that season is incomplete, so the board can't be built."))
         end
-        query = request.params["q"].to_s.strip
-        view "draft_board", locals: {game: game, league: league, season: season, session: session, query: query,
-                                     error: request.params["error"] || session.notice}
       end
 
       # Runs one live-board action and goes back to the board; a refused action says why there.
       def draft_board_act(game, league, action)
         sessions = opts[:sessions]
-        session = sessions.fetch(game, league, season_for(game)) or request.halt(not_found_page("No snapshot saved for this league."))
+        session = board_session(game, league, board_season(game)) or request.halt(not_found_page("No snapshot saved for this league."))
         params = request.params
         begin
           case action

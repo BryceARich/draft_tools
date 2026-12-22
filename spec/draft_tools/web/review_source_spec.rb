@@ -246,3 +246,63 @@ RSpec.describe DraftTools::Web::ReviewSource, "football" do
     end
   end
 end
+
+RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
+  let(:read) { SportsIngest::ESPN::Read }
+  let(:client) { instance_double(read::Client) }
+  let(:settings_reader) { instance_double(read::LeagueSettings) }
+  let(:rosters_reader) { instance_double(read::Rosters) }
+  let(:pool) { instance_double(read::PlayerPool) }
+  let(:team) { Struct.new(:id, :owner_ids) }
+  let(:source) { described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" }) }
+
+  # Invented league and players: two teams, one centre and one bench spot each, goals (stat 13) worth
+  # 2 points. The players are the library's own model classes (so the fields are the ones ESPN reads
+  # return) filled with made-up values; no ESPN content and nothing from a real league is copied.
+  let(:settings) do
+    {game: "fhl", season: 2026, size: 2, scoring: {13 => 2.0}, roster_slots: {"C" => 1, "BE" => 1},
+     teams: [{id: 1, name: "One", owners: ["A"]}, {id: 2, name: "Two", owners: ["B"]}]}
+  end
+
+  def line(id, season, goals, name: "Invented #{id}")
+    read::PlayerStats.new(player_id: id, full_name: name, pro_team_id: 1, default_position_id: 1, game: :hockey,
+      season: season, stats: {"13" => goals, "30" => 70}, eligible_slots: ["C"])
+  end
+
+  before do
+    allow(read::LeagueSettings).to receive(:new).with(client: client).and_return(settings_reader)
+    allow(read::Rosters).to receive(:new).with(client: client).and_return(rosters_reader)
+    allow(settings_reader).to receive(:fetch).with(55, season: 2026).and_return(settings)
+    allow(rosters_reader).to receive(:fetch).with(55, season: 2026).and_return([team.new(1, ["{AAA}"]), team.new(2, ["{BBB}"])])
+    allow(pool).to receive(:projected_stats).with(seasons: [2025])
+      .and_return([line(1, 2025, 40), line(2, 2025, 30), line(3, 2025, 20), line(4, 2025, 10)])
+    allow(pool).to receive(:actual_stats).with(seasons: [2025])
+      .and_return([line(1, 2025, 38), line(2, 2025, 28), line(3, 2025, 18), line(4, 2025, 8)])
+    allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_return([])
+    allow(pool).to receive(:actual_stats).with(seasons: [2023]).and_raise(SportsIngest::NotFound.new("none", source: :espn))
+    allow(pool).to receive(:actual_stats).with(seasons: [2022]).and_raise(SportsIngest::NotFound.new("none", source: :espn))
+  end
+
+  it "turns the league's settings and ESPN's player data into the board's snapshot" do
+    snapshot = source.snapshot(:hockey, 55, season: 2026, league_name: "Invented League")
+    expect(snapshot.teams).to eq([{id: 1, name: "One"}, {id: 2, name: "Two"}])
+    expect(snapshot.my_team_id).to eq(2) # the SWID's team
+    expect(snapshot.league_name).to eq("Invented League")
+    expect(snapshot.starting_slots).to eq("C" => 1)
+    expect(snapshot.bench).to eq(1)
+    expect(snapshot.players.map(&:player_id)).to eq([1, 2, 3, 4]) # best value first
+    expect(snapshot.players.first.to_h.values_at(:name, :slots)).to eq(["Invented 1", ["C"]])
+    expect(snapshot.players.map(&:value)).to eq(snapshot.players.map(&:value).sort.reverse)
+  end
+
+  it "names players from the projection even when last season has no line for them" do
+    allow(pool).to receive(:actual_stats).with(seasons: [2025]).and_return([line(1, 2025, 38)])
+    snapshot = source.snapshot(:hockey, 55, season: 2026)
+    expect(snapshot.players.map(&:name)).to include("Invented 4")
+  end
+
+  it "refuses a league that isn't scored by points" do
+    allow(settings_reader).to receive(:fetch).and_return(settings.merge(scoring_type: "H2H_CATEGORY"))
+    expect { source.snapshot(:hockey, 55, season: 2026) }.to raise_error(DraftTools::ScoringRules::UnsupportedFormat)
+  end
+end
