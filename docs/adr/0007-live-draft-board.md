@@ -49,6 +49,9 @@ even if ESPN is slow or down.
   (kept, with `.damaged-<time>` added) and the board says the draft started over.
 - The board always shows the current season's draft; a league is listed offline only with a current-season
   snapshot.
+- **The live suggestions do not enforce the league's position limits.** They rank by value and slot need,
+  while the backtest also skips a position that is at its limit. A suggestion can therefore name a player the
+  roster has no room for, and the maintainer decides pick by pick. Filed as #81.
 - Keepers are supported in the data (`keepers`) but `bin/snapshot` doesn't read them yet.
 - The slot-need rule is the one in `Backtest#open_slots`, copied rather than shared so PRs don't conflict;
   a later change can merge them.
