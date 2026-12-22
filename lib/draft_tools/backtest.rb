@@ -28,6 +28,12 @@ module DraftTools
     # What a team does when its real pick has been taken by another team's replayed strategy.
     DISPLACED_RULES = %i[board projection earliest].freeze
 
+    # Drafting-shape rules for +:ours+ (ADR 0051 items 3 and 4): +:goalies_first+ fills the open goalie
+    # slots before anything else; +:no_depth_defense+ takes a defenseman past the starting defense slots
+    # only when his projected points beat every other player left (a defenseman's value over his own replacement
+    # level can be higher than a forward's points).
+    SHAPES = %i[goalies_first no_depth_defense].freeze
+
     # The share of a full season a player must play to count as healthy in the +healthy+ totals (ADR 0045).
     HEALTHY_SHARE = 0.8
 
@@ -86,11 +92,16 @@ module DraftTools
     #   who wanted a goalie this turn still takes one (a goalie for a goalie, a defenseman for a
     #   defenseman, any forward for a forward, as hockey's flex slots group them); if none of that kind is
     #   left the restriction is dropped. It combines with any +displaced+ ranking.
+    # @param shape [Array<Symbol>] drafting-shape rules for +:ours+, from {SHAPES}; none by default
     # @raise [ArgumentError] for an unknown rule
     def initialize(picks:, board:, eligibility:, points:, starting_slots:, flex: ValueBoard::FLEX_SLOTS.fetch(:hockey),
-      games: {}, season_games: nil, position_limits: {}, displaced: :board, same_kind: false)
+      games: {}, season_games: nil, position_limits: {}, displaced: :board, same_kind: false, shape: [])
       raise ArgumentError, "unknown displaced rule #{displaced.inspect}" unless DISPLACED_RULES.include?(displaced)
 
+      unknown = Array(shape) - SHAPES
+      raise ArgumentError, "unknown drafting shape #{unknown.first.inspect}" if unknown.any?
+
+      @shape = Array(shape)
       @displaced = displaced
       @same_kind = same_kind
       @limits = position_limits.to_h { |pos, limit| [pos.to_s, limit.to_i] }.select { |_, limit| limit.positive? }
@@ -222,7 +233,12 @@ module DraftTools
       roster = rosters[pick.team_id]
       case strategy
       when :real then taken[pick.player_id] ? displaced_choice(pick, taken, roster) : pick.player_id
-      when :ours then best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
+      when :ours
+        choice = unless @shape.empty?
+          shaped_taken = shaped(taken, roster)
+          best_for_need(shaped_taken, roster) || best_overall_value(shaped_taken, roster)
+        end
+        choice || best_for_need(taken, roster) || best_overall_value(taken, roster) || highest_drafted(taken, roster)
       when :best_overall
         full = full_check(roster)
         @board.reject { taken[it.player_id] || full.call(it.player_id) }.max_by(&:projected_points)&.player_id ||
@@ -308,6 +324,31 @@ module DraftTools
       full = full_check(roster)
       @board.reject { taken[it.player_id] || full.call(it.player_id) || (open & Array(@eligibility[it.player_id])).empty? }
         .max_by(&:value)&.player_id
+    end
+
+    # Players the drafting shape rules out for this pick, added to those already taken, or the goalie
+    # alone while a goalie slot is open (+:goalies_first+).
+    def shaped(taken, roster)
+      full = full_check(roster)
+      left = @board.reject { taken[it.player_id] || full.call(it.player_id) }
+      rules_out = {}
+      if @shape.include?(:goalies_first) && open_slots(roster).include?("G") && left.any? { goalie?(it.player_id) }
+        left.each { rules_out[it.player_id] = true unless goalie?(it.player_id) }
+      end
+      if @shape.include?(:no_depth_defense) && roster.count { defense?(it) } >= @slots.fetch("D", 0)
+        best_other = left.reject { defense?(it.player_id) }.map(&:projected_points).max
+        left.each { rules_out[it.player_id] = true if defense?(it.player_id) && best_other && it.projected_points <= best_other }
+      end
+      rules_out.empty? ? taken : taken.merge(rules_out)
+    end
+
+    def goalie?(id)
+      positions_of(id).include?("G")
+    end
+
+    # A defenseman who plays no forward position; a defenseman who also plays forward counts as a forward.
+    def defense?(id)
+      positions_of(id) == ["D"]
     end
 
     # Starting slots a roster hasn't filled: positions are filled before flex slots.
