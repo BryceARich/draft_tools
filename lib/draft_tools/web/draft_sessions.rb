@@ -89,9 +89,9 @@ module DraftTools
 
           @lock.synchronize { swap_in(session, snapshot) }
         rescue => e
-          session.refresh_error = "Refresh failed, so the board still has the old data: #{e.message}"
+          @lock.synchronize { session.refresh_error = "Refresh failed, so the board still has the old data: #{e.message}" }
         ensure
-          session.refreshing = false
+          @lock.synchronize { session.refreshing = false }
         end
       end
 
@@ -177,8 +177,9 @@ module DraftTools
       def swap_in(session, snapshot)
         picks = session.draft.picks.map(&:player_id)
         draft = LiveDraft.new(snapshot)
-        session.notice = restore(draft, picks)&.sub("(it was rebuilt)", "(the data was refreshed)")
+        notice = restore(draft, picks)&.sub("(it was rebuilt)", "(the data was refreshed)")
         @store.save(snapshot)
+        session.notice = notice
         session.draft = draft
         session.updated_at = Time.now
         persist(session)
