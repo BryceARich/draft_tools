@@ -83,6 +83,27 @@ module DraftTools
           teams: data[:teams].to_h { [it[:id], it[:name]] })
       end
 
+      # The invented league's snapshot, so the live draft board runs in demo mode: the same players,
+      # valued from their invented projections against the lowest at the position, ten teams.
+      #
+      # @param game [Symbol]
+      # @param league_id [Integer]
+      # @param season [Integer]
+      # @param league_name [String, nil]
+      # @return [DraftSnapshot]
+      def snapshot(game, league_id, season:, league_name: nil)
+        data = @fixtures.fetch(game)
+        players = data[:players]
+        floor = players.group_by { it[:position] }.transform_values { |list| list.map { it[:projected] }.min }
+        DraftSnapshot.new(game: game, season: season, league_id: league_id, league_name: league_name,
+          teams: data[:teams].map { {id: it[:id], name: it[:name]} }, my_team_id: data[:my_team_id],
+          starting_slots: (game == :football) ? FOOTBALL_BACKTEST_SLOTS : BACKTEST_SLOTS, bench: 2, flex: {},
+          players: players.map do |player|
+            DraftSnapshot::Player.new(player_id: player[:player_id], name: player[:name], slots: [player[:position]],
+              projected_points: player[:projected].to_f, value: (player[:projected] - floor.fetch(player[:position])).to_f)
+          end)
+      end
+
       # @return [Boolean] true: this draft is invented
       def demo?
         true

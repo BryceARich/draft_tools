@@ -13,4 +13,6 @@ module DraftTools
   require_relative "draft_tools/value_board"
   require_relative "draft_tools/draft_review"
   require_relative "draft_tools/backtest"
+  require_relative "draft_tools/draft_snapshot"
+  require_relative "draft_tools/live_draft"
 end

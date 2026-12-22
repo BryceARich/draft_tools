@@ -24,6 +24,9 @@ cookies. For your own leagues, set the ESPN cookies in that shell first (step 1 
 |---|---|
 | Tests | `bundle exec rspec` |
 | The app on `127.0.0.1:9292` (`--demo`: invented leagues, no cookies; `--port N`) | `bin/server` |
+| Save a league's draft snapshot outside the repo (needs cookies, once while online) | `bin/snapshot GAME LEAGUE_ID` (the current season) |
+| The app with no ESPN calls, only leagues with a saved snapshot | `bin/server --offline` |
+| Where snapshots and draft progress are kept (outside the repo; default `~/.draft_tools`) | `DRAFT_TOOLS_DIR` environment variable |
 | Check for licensed data | `script/licensed-data-guard --all` (the hook checks staged files) |
 | Issues with blockers closed, not waiting as `proposed` (`--all` for the rest) | `script/claude/ready-issues` |
 | Start sessions for them (Claude desktop app) | `/spawn_unblocked [max] [--dry-run]` |

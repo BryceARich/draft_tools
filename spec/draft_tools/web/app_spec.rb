@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "rack/test"
+require "tmpdir"
 require_relative "../../../lib/draft_tools/web"
 
 RSpec.describe DraftTools::Web::App do
@@ -394,5 +395,204 @@ RSpec.describe DraftTools::Web::App, "backtest page" do
   it "says so for a season before the league's history" do
     get "/leagues/hockey/#{league_id}/backtest?season=2020"
     expect(last_response.body).to include("No history for this season")
+  end
+end
+
+RSpec.describe DraftTools::Web::App, "live draft board" do
+  include Rack::Test::Methods
+
+  let(:source) { DraftTools::Web::DemoLeagueSource.new }
+  let(:reviews) { DraftTools::Web::DemoReviewSource.new }
+  let(:app) { described_class.build(source: source, reviews: reviews, today: -> { Date.new(2026, 12, 20) }).freeze.app }
+  let(:league_id) { source.leagues(:hockey, season: 2027).first.fetch(:league_id) }
+  let(:base) { "/leagues/hockey/#{league_id}/draft-board" }
+
+  def build_rack_test_session(_name)
+    Rack::Test::Session.new(app, "127.0.0.1")
+  end
+
+  it "shows the clock, best available and the user's needs in demo mode" do
+    get base
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include("Live draft board", "Best available", "open slots", "Pick 1 of")
+  end
+
+  it "answers a pick with no player ID with a message, not an error page" do
+    post "#{base}/pick"
+    expect(last_response.status).to eq(303)
+    follow_redirect!
+    expect(last_response.body).to include("alert")
+  end
+
+  it "keeps the saved picks that still fit and says how many did not" do
+    sessions = DraftTools::Web::DraftSessions.new(store: nil, reviews: DraftTools::Web::DemoReviewSource.new)
+    draft = DraftTools::LiveDraft.new(DraftTools::Web::DemoReviewSource.new.snapshot(:hockey, 1, season: 2026))
+    first = draft.available.first.player_id
+    notice = sessions.send(:restore, draft, [first, -1, -2])
+    expect(draft.picks.map(&:player_id)).to eq([first])
+    expect(notice).to include("2 saved picks no longer fit", "pick 2")
+    expect(sessions.send(:restore, DraftTools::LiveDraft.new(draft.snapshot), [first])).to be_nil
+  end
+
+  it "marks a pick, moves the clock and takes it back" do
+    get base
+    first = last_response.body[/name="player_id" value="(\d+)"/, 1]
+    post "#{base}/pick", "player_id" => first
+    expect(last_response.status).to eq(303)
+    get base
+    expect(last_response.body).to include("Pick 2 of")
+    expect(last_response.body).not_to include(%(name="player_id" value="#{first}"))
+    post "#{base}/undo"
+    get base
+    expect(last_response.body).to include("Pick 1 of")
+  end
+
+  it "runs the other teams to the user's turn" do
+    post "#{base}/auto", "strategy" => "ours"
+    get base
+    expect(last_response.body).to include("on the clock")
+  end
+
+  it "says why a refused action was refused" do
+    post "#{base}/pick", "player_id" => "1"
+    follow_redirect!
+    expect(last_response.body).to include("no such player")
+  end
+
+  it "refuses a post that comes from another site" do
+    post "#{base}/pick", {"player_id" => "1"}, {"HTTP_ORIGIN" => "http://evil.example"}
+    expect(last_response.status).to eq(403)
+  end
+
+  it "is linked from the league page" do
+    get "/leagues/hockey/#{league_id}"
+    expect(last_response.body).to include("/draft-board")
+  end
+end
+
+RSpec.describe DraftTools::Web::SnapshotStore do
+  let(:snapshot) do
+    DraftTools::DraftSnapshot.new(game: :hockey, season: 2027, league_id: 5, league_name: "L", teams: [{id: 1, name: "A"}],
+      starting_slots: {"C" => 1}, players: [])
+  end
+
+  it "saves, lists and fetches snapshots and keeps progress" do
+    Dir.mktmpdir do |dir|
+      store = described_class.new(dir: dir)
+      expect(store.fetch(:hockey, 5, 2027)).to be_nil
+      store.save(snapshot)
+      expect(store.fetch(:hockey, 5, 2027).league_name).to eq("L")
+      expect(store.list(:hockey).map(&:league_id)).to eq([5])
+      expect(store.list(:football)).to eq([])
+      expect(store.progress(:hockey, 5, 2027)).to eq(picks: [], my_team_id: nil)
+      store.save_progress(:hockey, 5, 2027, picks: [1, 2], my_team_id: 3)
+      expect(store.progress(:hockey, 5, 2027)).to eq(picks: [1, 2], my_team_id: 3)
+    end
+  end
+
+  it "lists only saved leagues offline and answers nothing for reviews" do
+    Dir.mktmpdir do |dir|
+      store = described_class.new(dir: dir)
+      store.save(snapshot)
+      expect(DraftTools::Web::OfflineLeagueSource.new(store: store).leagues(:hockey, season: 2027))
+        .to eq([{league_id: 5, name: "L", size: 1}])
+      expect { DraftTools::Web::OfflineReviews.new.backtest(:hockey, 5, season: 2026) }.to raise_error(SportsIngest::NotFound)
+    end
+  end
+end
+
+RSpec.describe DraftTools::Web::App, "live draft board when the data is missing or damaged" do
+  include Rack::Test::Methods
+
+  let(:dir) { Dir.mktmpdir }
+  let(:store) { DraftTools::Web::SnapshotStore.new(dir: dir) }
+  let(:reviews) { DraftTools::Web::OfflineReviews.new }
+  let(:sessions) { DraftTools::Web::DraftSessions.new(store: store, reviews: reviews) }
+  let(:app) do
+    described_class.build(source: DraftTools::Web::OfflineLeagueSource.new(store: store), reviews: reviews,
+      sessions: sessions, today: -> { Date.new(2026, 12, 20) }).freeze.app # hockey's current season is 2027
+  end
+  let(:base) { "/leagues/hockey/1001/draft-board" }
+
+  def build_rack_test_session(_name)
+    Rack::Test::Session.new(app, "127.0.0.1")
+  end
+
+  after { FileUtils.remove_entry(dir) }
+
+  def save_snapshot(season)
+    store.save(DraftTools::Web::DemoReviewSource.new.snapshot(:hockey, 1001, season: season, league_name: "Demo"))
+  end
+
+  it "lists only leagues with a snapshot for the current season, and shows the board" do
+    save_snapshot(2027)
+    get "/"
+    expect(last_response.body).to include("Demo")
+    get base
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include("Best available")
+  end
+
+  it "does not list a league whose only snapshot is another season's, and answers its board with a not-found page" do
+    save_snapshot(2026)
+    get "/"
+    expect(last_response.body).not_to include("Demo")
+    get base
+    expect(last_response.status).to eq(404)
+  end
+
+  it "says no snapshot is saved when the league is known but the session has none" do
+    save_snapshot(2027)
+    allow(sessions).to receive(:fetch).and_return(nil)
+    get base
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include("No snapshot")
+  end
+
+  it "sets a damaged progress file aside, keeps it, and says the draft started over" do
+    save_snapshot(2027)
+    FileUtils.mkdir_p(File.join(dir, "progress"))
+    path = File.join(dir, "progress", "hockey-1001-2027.json")
+    File.write(path, "{broken")
+    get base
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include("couldn&#39;t be read, so the draft starts over", "Pick 1 of")
+    expect(Dir.glob("#{path}.damaged-*").size).to eq(1)
+  end
+
+  it "saves progress by writing a whole file, leaving no half-written one behind" do
+    store.save_progress(:hockey, 1001, 2027, picks: [1, 2], my_team_id: 3)
+    expect(store.progress(:hockey, 1001, 2027)).to eq(picks: [1, 2], my_team_id: 3)
+    expect(Dir.glob(File.join(dir, "progress", "*.tmp"))).to be_empty
+  end
+
+  it "answers an ESPN failure on a button press with a page, not a crash" do
+    save_snapshot(2027)
+    allow(sessions).to receive(:fetch).and_raise(SportsIngest::AuthError.new("rejected", source: :espn))
+    post "#{base}/undo"
+    expect(last_response.status).to eq(401)
+    expect(last_response.body).not_to include("rejected")
+  end
+end
+
+RSpec.describe DraftTools::Web::SnapshotStore, "damaged files" do
+  let(:dir) { Dir.mktmpdir }
+  let(:store) { described_class.new(dir: dir) }
+
+  after { FileUtils.remove_entry(dir) }
+
+  it "sets aside a progress file that is valid JSON but not an object" do
+    FileUtils.mkdir_p(File.join(dir, "progress"))
+    path = File.join(dir, "progress", "hockey-1-2027.json")
+    File.write(path, "[]")
+    expect(store.progress(:hockey, 1, 2027)).to include(picks: [], damaged: a_string_matching(/\Ahockey-1-2027\.json\.damaged-/))
+    expect(File.exist?(path)).to be(false)
+  end
+
+  it "writes a snapshot as a whole file, leaving no half-written one" do
+    snap = DraftTools::Web::DemoReviewSource.new.snapshot(:hockey, 1001, season: 2027, league_name: "Demo")
+    store.save(snap)
+    expect(store.list(:hockey).map(&:league_id)).to eq([1001])
+    expect(Dir.glob(File.join(dir, "snapshots", "*.tmp"))).to be_empty
   end
 end

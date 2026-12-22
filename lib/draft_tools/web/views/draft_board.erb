@@ -1,0 +1,76 @@
+<% @title = "#{league[:name]} draft board" %>
+<article class="review board">
+  <p class="crumb"><a href="<%= league_path(game, league) %>"><%= league[:name] %></a> · <%= game_name(game) %> <%= season_label(game, season) %></p>
+  <h1>Live draft board</h1>
+  <% if session.nil? %>
+    <p class="empty" role="status">No snapshot is saved for this league and season, and the network is off or ESPN has no draft to build one from. Run <code>bin/snapshot <%= game %> <%= league[:league_id] %></code> while online, then reload.</p>
+  <% else %>
+    <% draft = session.draft; snap = draft.snapshot; names = snap.teams.to_h { [it[:id], it[:name]] }; mine = session.my_team_id %>
+    <% if error %><p class="error" role="alert"><%= error %></p><% end %>
+    <div class="clock">
+      <% if draft.done? %>
+        <strong>The draft is done.</strong>
+      <% else %>
+        <% clock = draft.on_the_clock %>
+        <strong>Pick <%= draft.picks.size + 1 %> of <%= draft.total_picks %>, round <%= draft.round %>:</strong>
+        <%= names.fetch(clock) %><% if clock == mine %> <span class="tag you">you</span> <strong>You're on the clock</strong><% end %>
+      <% end %>
+    </div>
+    <div class="controls">
+      <form method="post" action="<%= draft_board_path(game, league, "team") %>" class="inline">
+        <label>My team <select name="team_id"><% snap.teams.each do |team| %><option value="<%= team[:id] %>"<%= " selected" if team[:id] == mine %>><%= team[:name] %></option><% end %></select></label>
+        <button>Set</button>
+      </form>
+      <form method="post" action="<%= draft_board_path(game, league, "auto") %>" class="inline">
+        <label>Others pick <select name="strategy"><option value="best_overall">best by projection</option><option value="ours">our board, for needs</option></select></label>
+        <button<%= " disabled" unless mine && !draft.done? %>>Run to my turn</button>
+      </form>
+      <form method="post" action="<%= draft_board_path(game, league, "undo") %>" class="inline"><button<%= " disabled" if draft.picks.empty? %>>Undo last pick</button></form>
+      <form method="post" action="<%= draft_board_path(game, league, "reset") %>" class="inline"><button>Start over</button></form>
+    </div>
+    <div class="board-grid">
+      <section>
+        <h2>Best available</h2>
+        <form method="get" action="<%= draft_board_path(game, league) %>" class="inline"><label>Find <input name="q" value="<%= query %>" placeholder="name"></label> <button>Search</button></form>
+        <% pool = draft.available %>
+        <% pool = pool.select { it.name.downcase.include?(query.downcase) } unless query.empty? %>
+        <table class="picks">
+          <thead><tr><th scope="col">Player</th><th scope="col">Slots</th><th scope="col" class="num">Proj</th><th scope="col" class="num">Value</th><th scope="col"></th></tr></thead>
+          <tbody>
+            <% pool.first(25).each do |player| %>
+              <tr>
+                <td><%= player.name %></td>
+                <td><% (player.slots & (snap.starting_slots.keys)).each do |slot| %><span class="tag"><%= slot %></span><% end %></td>
+                <td class="num"><%= format("%.0f", player.projected_points) %></td>
+                <td class="num"><%= format("%.0f", player.value) %></td>
+                <td><% unless draft.done? %><form method="post" action="<%= draft_board_path(game, league, "pick") %>" class="inline"><input type="hidden" name="player_id" value="<%= player.player_id %>"><button>Take</button></form><% end %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </section>
+      <section>
+        <% if mine %>
+          <h2>Best for <%= names.fetch(mine) %>'s open slots</h2>
+          <% needs = draft.best_for_open_slots(mine) %>
+          <% if needs.empty? %><p class="empty">Every starting slot is filled.</p><% end %>
+          <% needs.each do |slot, players| %>
+            <p><span class="tag"><%= slot %></span> <%= players.map { "#{it.name} (#{format("%.0f", it.value)})" }.join(", ") %></p>
+          <% end %>
+          <h2>Roster</h2>
+          <% roster = draft.roster(mine) %>
+          <% if roster.empty? %><p class="empty">No players yet.</p><% else %>
+            <ol><% roster.each do |id| %><li><%= draft.player(id).name %> <% draft.player(id).slots.each { |slot| %><span class="tag"><%= slot %></span><% } %></li><% end %></ol>
+          <% end %>
+        <% else %>
+          <p class="empty">Choose your team above to see what it needs.</p>
+        <% end %>
+        <h2>Recent picks</h2>
+        <% if draft.picks.empty? %><p class="empty">No picks yet.</p><% end %>
+        <ol reversed class="recent"><% draft.picks.last(12).reverse.each do |pick| %>
+          <li value="<%= pick.overall_pick %>" class="<%= "mine" if pick.team_id == mine %>"><%= names.fetch(pick.team_id) %>: <%= draft.player(pick.player_id).name %></li>
+        <% end %></ol>
+      </section>
+    </div>
+  <% end %>
+</article>
