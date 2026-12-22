@@ -287,4 +287,44 @@ RSpec.describe DraftTools::Backtest, "totals without missed time" do
   it "counts a player with no games known as healthy" do
     expect(backtest.healthy?(99)).to be(true)
   end
+
+  describe "drafting shape" do
+    # One team picks 1st, 2nd, 3rd and 4th. Player 1 is the best value, a centre; 2 and 3 are defensemen;
+    # 4 is a goalie of lower value; 5 a second centre.
+    let(:shape_eligibility) { {1 => %w[C F], 2 => %w[D], 3 => %w[D], 4 => %w[G], 5 => %w[C F]} }
+    let(:shape_board) do
+      [Line.new(1, 50.0, 300.0), Line.new(2, 45.0, 250.0), Line.new(3, 44.0, 190.0), Line.new(4, 20.0, 200.0),
+        Line.new(5, 30.0, 220.0)]
+    end
+    let(:shape_picks) { [Pick.new(1, 1, 1), Pick.new(2, 1, 2), Pick.new(3, 1, 3), Pick.new(4, 1, 4)] }
+
+    def shaped(shape, slots)
+      described_class.new(picks: shape_picks, board: shape_board, eligibility: shape_eligibility,
+        points: {1 => 1, 2 => 1, 3 => 1, 4 => 1, 5 => 1}, starting_slots: slots, flex: {}, shape: shape)
+        .run(:ours).fetch(1).map(&:player_id)
+    end
+
+    it "takes the open goalie slot first with +:goalies_first+" do
+      expect(shaped([:goalies_first], {"C" => 1, "D" => 2, "G" => 1}).first).to eq(4)
+      expect(shaped([], {"C" => 1, "D" => 2, "G" => 1}).first).to eq(1)
+    end
+
+    it "passes over a depth defenseman for a forward who projects higher with +:no_depth_defense+" do
+      # One D slot, filled by the second pick; the third pick skips the 44-value D (190 points) for the 30-value centre (220 points).
+      picks = shaped([:no_depth_defense], {"C" => 1, "D" => 1})
+      expect(picks.first(3)).to eq([1, 2, 5])
+      expect(shaped([], {"C" => 1, "D" => 1}).first(3)).to eq([1, 2, 3])
+    end
+
+    it "still picks when the shape rules out every player left" do
+      only_defense = described_class.new(picks: [Pick.new(1, 1, 2), Pick.new(2, 1, 3)],
+        board: [Line.new(2, 10.0, 100.0), Line.new(3, 5.0, 90.0)], eligibility: {2 => %w[D], 3 => %w[D]},
+        points: {2 => 1, 3 => 1}, starting_slots: {"D" => 1}, flex: {}, shape: [:no_depth_defense])
+      expect(only_defense.run(:ours).fetch(1).map(&:player_id)).to eq([2, 3])
+    end
+
+    it "rejects an unknown shape" do
+      expect { shaped([:nope], {"C" => 1}) }.to raise_error(ArgumentError, /drafting shape/)
+    end
+  end
 end
