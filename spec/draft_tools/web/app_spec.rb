@@ -426,11 +426,20 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
     expect(last_response.body).not_to include('class="pos-columns"')
   end
 
+  it "searches by name in the column view too" do
+    get base
+    name = last_response.body[/class="pname">([^<]+)</, 1]
+    get "#{base}?q=#{URI.encode_www_form_component(name)}"
+    expect(last_response.body).to include(name, "None left.")
+  end
+
   it "stays on the single list after a pick made from it" do
     get "#{base}?view=list"
     id = last_response.body[/name="player_id" value="(\d+)"/, 1]
     post "#{base}/pick", "player_id" => id, "view" => "list"
     expect(last_response.headers["Location"]).to end_with("?view=list")
+    post "#{base}/pick", "player_id" => "-5", "view" => "list"
+    expect(last_response.headers["Location"]).to include("view=list", "error=")
   end
 
   it "answers a pick with no player ID with a message, not an error page" do

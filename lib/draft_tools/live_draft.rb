@@ -153,9 +153,11 @@ module DraftTools
     #
     # @param limit [Integer] players per column
     # @param team_id [Integer, nil] when given, columns the team cannot use any more are marked not open
+    # @param name [String] when not empty, only players whose name contains it (any case)
     # @return [Array<PositionColumn>]
-    def by_position(limit = 8, team_id: nil)
+    def by_position(limit = 8, team_id: nil, name: "")
       pool = available
+      pool = pool.select { it.name.downcase.include?(name.downcase) } unless name.empty?
       needs = team_id && open_slots(team_id)
       positions = snapshot.starting_slots.keys - snapshot.flex.keys
       columns = positions.map do |slot|
