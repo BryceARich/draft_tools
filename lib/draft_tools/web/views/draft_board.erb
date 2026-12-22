@@ -5,6 +5,8 @@
   <% if session.nil? %>
     <p class="empty" role="status">No snapshot is saved for this league and season, and the network is off or ESPN has no draft to build one from. Run <code>bin/snapshot <%= game %> <%= league[:league_id] %></code> while online, then reload.</p>
   <% else %>
+    <% keep = [("view" if view == "list"), ("q" if !query.empty?)].compact
+       keep_fields = keep.map { |k| %(<input type="hidden" name="#{k}" value="#{Rack::Utils.escape_html(k == "q" ? query : "list")}">) }.join %>
     <% draft = session.draft; snap = draft.snapshot; names = snap.teams.to_h { [it[:id], it[:name]] }; mine = session.my_team_id %>
     <% if error %><p class="error" role="alert"><%= error %></p><% end %>
     <div class="clock">
@@ -17,16 +19,16 @@
       <% end %>
     </div>
     <div class="controls">
-      <form method="post" action="<%= draft_board_path(game, league, "team") %>" class="inline">
+      <form method="post" action="<%= draft_board_path(game, league, "team") %>" class="inline"><%== keep_fields %>
         <label>My team <select name="team_id"><% snap.teams.each do |team| %><option value="<%= team[:id] %>"<%= " selected" if team[:id] == mine %>><%= team[:name] %></option><% end %></select></label>
         <button>Set</button>
       </form>
-      <form method="post" action="<%= draft_board_path(game, league, "auto") %>" class="inline">
+      <form method="post" action="<%= draft_board_path(game, league, "auto") %>" class="inline"><%== keep_fields %>
         <label>Others pick <select name="strategy"><option value="best_overall">best by projection</option><option value="ours">our board, for needs</option></select></label>
         <button<%= " disabled" unless mine && !draft.done? %>>Run to my turn</button>
       </form>
-      <form method="post" action="<%= draft_board_path(game, league, "undo") %>" class="inline"><button<%= " disabled" if draft.picks.empty? %>>Undo last pick</button></form>
-      <form method="post" action="<%= draft_board_path(game, league, "reset") %>" class="inline"><button>Start over</button></form>
+      <form method="post" action="<%= draft_board_path(game, league, "undo") %>" class="inline"><%== keep_fields %><button<%= " disabled" if draft.picks.empty? %>>Undo last pick</button></form>
+      <form method="post" action="<%= draft_board_path(game, league, "reset") %>" class="inline"><%== keep_fields %><button>Start over</button></form>
     </div>
     <div class="board-grid">
       <section>
@@ -39,16 +41,17 @@
         <form method="get" action="<%= draft_board_path(game, league) %>" class="inline"><% if view == "list" %><input type="hidden" name="view" value="list"><% end %><label>Find <input name="q" value="<%= query %>" placeholder="name"></label> <button>Search</button></form>
         <% if view == "columns" %>
           <div class="pos-columns">
-            <% draft.by_position(8, team_id: mine, name: query).each do |col| %>
-              <div class="pos-col<%= " filled" unless col.open %>">
-                <h3><%= col.slot %><% unless col.open %> <span class="tag">filled</span><% end %></h3>
+            <% cols = draft.by_position(8, team_id: mine, name: query); dim = cols.any?(&:open) %>
+            <% cols.each do |col| %>
+              <div class="pos-col<%= " filled" if dim && !col.open %>">
+                <h3><%= col.slot %><% if dim && !col.open %> <span class="tag" title="Your starting slots for this position look full. A player who fits two positions may still be movable.">no open slot</span><% end %></h3>
                 <% if col.players.empty? %><p class="empty">None left.</p><% end %>
                 <ol>
                   <% col.players.each do |player| %>
                     <li>
                       <span class="pname"><%= player.name %></span>
                       <span class="num"><%= format("%.0f", player.projected_points) %> / <strong><%= format("%.0f", player.value) %></strong></span>
-                      <% unless draft.done? %><form method="post" action="<%= draft_board_path(game, league, "pick") %>" class="inline"><input type="hidden" name="player_id" value="<%= player.player_id %>"><button>Take</button></form><% end %>
+                      <% unless draft.done? %><form method="post" action="<%= draft_board_path(game, league, "pick") %>" class="inline"><%== keep_fields %><input type="hidden" name="player_id" value="<%= player.player_id %>"><button>Take</button></form><% end %>
                     </li>
                   <% end %>
                 </ol>
@@ -69,7 +72,7 @@
                 <td><% (player.slots & (snap.starting_slots.keys)).each do |slot| %><span class="tag"><%= slot %></span><% end %></td>
                 <td class="num"><%= format("%.0f", player.projected_points) %></td>
                 <td class="num"><%= format("%.0f", player.value) %></td>
-                <td><% unless draft.done? %><form method="post" action="<%= draft_board_path(game, league, "pick") %>" class="inline"><input type="hidden" name="player_id" value="<%= player.player_id %>"><input type="hidden" name="view" value="list"><input type="hidden" name="q" value="<%= query %>"><button>Take</button></form><% end %></td>
+                <td><% unless draft.done? %><form method="post" action="<%= draft_board_path(game, league, "pick") %>" class="inline"><%== keep_fields %><input type="hidden" name="player_id" value="<%= player.player_id %>"><button>Take</button></form><% end %></td>
               </tr>
             <% end %>
           </tbody>

@@ -52,3 +52,7 @@ even if ESPN is slow or down.
 - Keepers are supported in the data (`keepers`) but `bin/snapshot` doesn't read them yet.
 - The slot-need rule is the one in `Backtest#open_slots`, copied rather than shared so PRs don't conflict;
   a later change can merge them.
+- **A position column is dimmed ("no open slot") by the same greedy slot rule**, which fills a player's
+  most specific slot first and never moves him later. A team holding a C/LW player in the C slot may show
+  LW as full when moving him would open it. The label is deliberately soft; the columns still list the
+  players and Take still works. The rule itself is #80's to change.

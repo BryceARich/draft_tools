@@ -433,6 +433,16 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
     expect(last_response.body).to include(name, "None left.")
   end
 
+  it "carries the search and view through every button, in both views" do
+    get "#{base}?q=a"
+    forms = last_response.body.scan(%r{<form method="post"[^>]*>.*?</form>}m)
+    expect(forms).not_to be_empty
+    expect(forms).to all(include('name="q" value="a"'))
+    get "#{base}?view=list&q=a"
+    forms = last_response.body.scan(%r{<form method="post"[^>]*>.*?</form>}m)
+    expect(forms).to all(include('name="view" value="list"', 'name="q" value="a"'))
+  end
+
   it "stays on the single list after a pick made from it" do
     get "#{base}?view=list"
     id = last_response.body[/name="player_id" value="(\d+)"/, 1]
