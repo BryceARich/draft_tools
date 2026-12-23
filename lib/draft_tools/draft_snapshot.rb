@@ -53,6 +53,12 @@ module DraftTools
     attr_reader :league_id
     # @return [String, nil] the league's name
     attr_reader :league_name
+    # @return [Array<Integer>, nil] team IDs in round-one pick order, or +nil+ when the order is the team list's
+    attr_reader :draft_order
+    # @return [Symbol] where the order comes from: +:team_list+ (ESPN had none), +:espn+, or +:randomized+ (a mock)
+    attr_reader :order_source
+    # @return [String, nil] when the order was read or drawn, an ISO 8601 time
+    attr_reader :order_at
 
     # @param game [Symbol]
     # @param season [Integer]
@@ -65,8 +71,14 @@ module DraftTools
     # @param keepers [Array<Hash>]
     # @param league_id [Integer, nil]
     # @param league_name [String, nil]
+    # @param draft_order [Array<Integer>, nil] team IDs in round-one pick order
+    # @param order_source [Symbol] see {#order_source}
+    # @param order_at [String, nil] see {#order_at}
     def initialize(game:, season:, teams:, starting_slots:, players:, my_team_id: nil, bench: 0, flex: {}, keepers: [],
-      league_id: nil, league_name: nil)
+      league_id: nil, league_name: nil, draft_order: nil, order_source: :team_list, order_at: nil)
+      @draft_order = draft_order
+      @order_source = order_source.to_sym
+      @order_at = order_at
       @league_id = league_id
       @league_name = league_name
       @game = game.to_sym
@@ -80,6 +92,28 @@ module DraftTools
       @keepers = keepers
     end
 
+    # Team IDs in round-one pick order: the draft order if there is one, else the team list's order.
+    #
+    # @return [Array<Integer>]
+    def order
+      draft_order || teams.map { it[:id] }
+    end
+
+    # The same snapshot with a different round-one order.
+    #
+    # @param team_ids [Array<Integer>] every team once, first pick first
+    # @param source [Symbol] +:espn+ or +:randomized+
+    # @param at [Time] when it was read or drawn
+    # @return [DraftSnapshot]
+    # @raise [ArgumentError] unless +team_ids+ lists every team exactly once
+    def with_order(team_ids, source:, at: Time.now)
+      raise ArgumentError, "the order must list every team once" unless team_ids.sort == teams.map { it[:id] }.sort
+
+      self.class.new(game: game, season: season, teams: teams, starting_slots: starting_slots, players: players,
+        my_team_id: my_team_id, bench: bench, flex: flex, keepers: keepers, league_id: league_id,
+        league_name: league_name, draft_order: team_ids, order_source: source, order_at: at.utc.iso8601)
+    end
+
     # Picks each team makes: starting slots plus bench.
     #
     # @return [Integer]
@@ -91,7 +125,7 @@ module DraftTools
     def to_h
       {game: game, season: season, teams: teams, my_team_id: my_team_id, starting_slots: starting_slots,
        bench: bench, flex: flex, keepers: keepers, league_id: league_id, league_name: league_name,
-       players: players.map(&:to_h)}
+       players: players.map(&:to_h), draft_order: draft_order, order_source: order_source, order_at: order_at}
     end
 
     # Writes the snapshot as JSON, creating folders.
@@ -126,7 +160,8 @@ module DraftTools
       new(game: data.fetch(:game), season: data.fetch(:season), teams: data.fetch(:teams),
         my_team_id: data[:my_team_id], starting_slots: data.fetch(:starting_slots).transform_keys(&:to_s),
         bench: data.fetch(:bench, 0), flex: (data[:flex] || {}).transform_keys(&:to_s),
-        keepers: data.fetch(:keepers, []), league_id: data[:league_id], league_name: data[:league_name], players: data.fetch(:players).map { Player.new(**it) })
+        keepers: data.fetch(:keepers, []), league_id: data[:league_id], league_name: data[:league_name], players: data.fetch(:players).map { Player.new(**it) },
+        draft_order: data[:draft_order], order_source: (data[:order_source] || :team_list), order_at: data[:order_at])
     end
 
     private

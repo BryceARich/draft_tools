@@ -16,7 +16,8 @@ module DraftTools
     #   last completed season.
     # - +/leagues/:game/:league_id/draft-board+ is the live draft board (ADR 0007): mark picks, see the best
     #   left overall and for the slots your team needs, run a mock draft. Its +POST+ routes are +pick+,
-    #   +undo+, +auto+, +team+, +reset+ and +refresh+ (rebuilds the snapshot from ESPN in the background, ADR 0007).
+    #   +undo+, +auto+, +team+, +reset+, +refresh+ (rebuilds the snapshot from ESPN in the background, ADR 0007),
+    #   +refresh-order+ (re-reads the draft order from ESPN) and +randomize-order+ (a mock's shuffle, ADR 0079).
     #   It works from a saved snapshot, with the network off.
     # - +?season=+ on any of them picks an ESPN season ID instead of the current one ({Season.current}).
     #
@@ -104,6 +105,8 @@ module DraftTools
               r.post("team") { draft_board_act(game, league, :team) }
               r.post("reset") { draft_board_act(game, league, :reset) }
               r.post("refresh") { draft_board_act(game, league, :refresh) }
+              r.post("refresh-order") { draft_board_act(game, league, :refresh_order) }
+              r.post("randomize-order") { draft_board_act(game, league, :randomize_order) }
             end
           end
 
@@ -298,6 +301,8 @@ module DraftTools
           when :undo then sessions.undo(session)
           when :reset then sessions.reset(session)
           when :refresh then sessions.refresh(session, game, league, board_season(game))
+          when :refresh_order then sessions.refresh_order(session, game, league, board_season(game))
+          when :randomize_order then sessions.randomize_order(session)
           when :team then sessions.choose_team(session, Integer(params["team_id"]))
           when :auto then sessions.auto(session, params.fetch("strategy", "best_overall").to_s.to_sym)
           end

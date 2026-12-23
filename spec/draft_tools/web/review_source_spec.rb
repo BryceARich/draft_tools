@@ -269,7 +269,10 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
       season: season, stats: {"13" => goals, "30" => 70}, eligible_slots: ["C"])
   end
 
+  let(:espn_settings) { {"settings" => {"draftSettings" => {"pickOrder" => [2, 1], "orderType" => "RANDOM", "date" => 1_800_000_000_000}}} }
+
   before do
+    allow(client).to receive(:league).with(55, season: 2026, views: ["mSettings"]).and_return(espn_settings)
     allow(read::LeagueSettings).to receive(:new).with(client: client).and_return(settings_reader)
     allow(read::Rosters).to receive(:new).with(client: client).and_return(rosters_reader)
     allow(settings_reader).to receive(:fetch).with(55, season: 2026).and_return(settings)
@@ -297,6 +300,7 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
 
   it "reads past the gem's cache when asked for a fresh snapshot" do
     fresh_client = instance_double(read::Client)
+    allow(fresh_client).to receive(:league).and_return(espn_settings)
     allow(read::LeagueSettings).to receive(:new).with(client: fresh_client).and_return(settings_reader)
     allow(read::Rosters).to receive(:new).with(client: fresh_client).and_return(rosters_reader)
     cached = ->(_game) { raise "the cached reader must not be used for a refresh" }
@@ -311,6 +315,26 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     allow(SportsIngest::HTTP::Client).to receive(:new).with(source: :espn).and_return(http)
     expect(SportsIngest::ESPN::Read::Client).to receive(:new).with(game: :hockey, http: http).and_call_original
     described_class.new.instance_variable_get(:@fresh_client).call(:hockey)
+  end
+
+  it "takes the draft order from ESPN's draft settings, and says where it came from" do
+    snapshot = source.snapshot(:hockey, 55, season: 2026)
+    expect(snapshot.draft_order).to eq([2, 1])
+    expect(snapshot.order_source).to eq(:espn)
+    expect(snapshot.order_at).not_to be_nil
+  end
+
+  it "falls back to the team list when ESPN has no usable order" do
+    allow(client).to receive(:league).and_return({"settings" => {"draftSettings" => {"pickOrder" => [9, 1]}}})
+    snapshot = source.snapshot(:hockey, 55, season: 2026)
+    expect(snapshot.draft_order).to be_nil
+    expect(snapshot.order_source).to eq(:team_list)
+    expect(snapshot.order).to eq([1, 2])
+  end
+
+  it "falls back to the team list when ESPN can't be asked for the order" do
+    allow(client).to receive(:league).and_raise(SportsIngest::SourceChangedError.new("changed", source: :espn))
+    expect(source.snapshot(:hockey, 55, season: 2026).order_source).to eq(:team_list)
   end
 
   it "names players from the projection even when last season has no line for them" do

@@ -6,7 +6,8 @@ module DraftTools
   # Picks can be made by hand, taken back, or made for the other teams by a strategy so a mock draft
   # can be run alone.
   #
-  # Order is a snake: round one in the snapshot's team order, round two reversed, and so on.
+  # Order is a snake: round one in the snapshot's draft order ({DraftSnapshot#order}), round two
+  # reversed, and so on.
   #
   # @example A mock draft where the others take the best by projection
   #   draft = DraftTools::LiveDraft.new(snapshot)
@@ -68,7 +69,7 @@ module DraftTools
     def on_the_clock
       return if done?
 
-      order = snapshot.teams.map { it[:id] }
+      order = snapshot.order
       round = picks.size / order.size
       order = order.reverse if round.odd?
       order[picks.size % order.size]

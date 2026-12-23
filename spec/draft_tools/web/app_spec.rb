@@ -474,6 +474,26 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
     expect(last_response.headers["Location"]).to include("view=list", "error=")
   end
 
+  it "says which draft order the board uses, and offers to randomize it" do
+    get base
+    expect(last_response.body).to include("Draft order:", "team list", "Randomize order", "Refresh order")
+    expect(last_response.body).to match(/<button disabled title="Not available in demo mode[^"]*">Refresh order<\/button>/)
+    post "#{base}/randomize-order"
+    expect(last_response.status).to eq(303)
+    get base
+    expect(last_response.body).to include("randomized for this mock")
+    expect(last_response.body).not_to include("team list, snaked")
+  end
+
+  it "won't randomize under picks already made, and says why" do
+    get base
+    first = last_response.body[/name="player_id" value="(\d+)"/, 1]
+    post "#{base}/pick", "player_id" => first
+    post "#{base}/randomize-order"
+    follow_redirect!
+    expect(last_response.body).to include("Start over before randomizing")
+  end
+
   it "answers a pick with no player ID with a message, not an error page" do
     post "#{base}/pick"
     expect(last_response.status).to eq(303)

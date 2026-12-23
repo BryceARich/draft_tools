@@ -18,6 +18,13 @@
         <%= names.fetch(clock) %><% if clock == mine %> <span class="tag you">you</span> <strong>You're on the clock</strong><% end %>
       <% end %>
     </div>
+    <% stamp = (Time.iso8601(snap.order_at).localtime.strftime("%b %-d, %-l:%M %p") if snap.order_at) %>
+    <p class="order-banner" role="status"><strong>Draft order:</strong>
+      <% if snap.order_source == :espn %>from ESPN, read <%= stamp %>. ESPN may change it shortly before the draft, so press Refresh order then.
+      <% elsif snap.order_source == :randomized %>randomized for this mock, <%= stamp %>.
+      <% else %>the league's team list, snaked. ESPN had no order when this board was built, so "on the clock" may be wrong until you press Refresh order.
+      <% end %>
+    </p>
     <div class="controls">
       <form method="post" action="<%= draft_board_path(game, league, "team") %>" class="inline"><%== keep_fields %>
         <label>My team <select name="team_id"><% snap.teams.each do |team| %><option value="<%= team[:id] %>"<%= " selected" if team[:id] == mine %>><%= team[:name] %></option><% end %></select></label>
@@ -29,7 +36,11 @@
       </form>
       <form method="post" action="<%= draft_board_path(game, league, "undo") %>" class="inline"><%== keep_fields %><button<%= " disabled" if draft.picks.empty? %>>Undo last pick</button></form>
       <form method="post" action="<%= draft_board_path(game, league, "reset") %>" class="inline"><%== keep_fields %><button>Start over</button></form>
+      <form method="post" action="<%= draft_board_path(game, league, "randomize-order") %>" class="inline"><%== keep_fields %><button<%== ' disabled title="Start over first: a shuffle would move picks already made to other teams."' if draft.picks.any? %>>Randomize order</button></form>
       <% unless refresh == :hidden %>
+        <form method="post" action="<%= draft_board_path(game, league, "refresh-order") %>" class="inline"><%== keep_fields %>
+          <button<%== ' disabled title="Not available in demo mode: there is no ESPN to read."' if refresh == :disabled %>>Refresh order</button>
+        </form>
         <form method="post" action="<%= draft_board_path(game, league, "refresh") %>" class="inline">
           <%== keep_fields %>
           <button<%= " disabled" if refresh == :disabled || session.refreshing %>>Refresh data</button>

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "monitor"
+require "time"
 
 module DraftTools
   module Web
@@ -99,6 +100,43 @@ module DraftTools
         end
       end
 
+      # Re-reads the league's draft order from ESPN and applies it. The picks made so far are replayed in
+      # the same order of players onto the new order, so the teams they belong to may change; the notice
+      # says so. Unlike {#refresh} it reads only the draft settings, and waits for the answer.
+      #
+      # @param session [Session]
+      # @param game [Symbol]
+      # @param league [Hash] +:league_id+ and +:name+
+      # @param season [Integer]
+      # @return [void]
+      # @raise [ArgumentError] in the demo or offline, when ESPN has no usable order, or when ESPN can't be read
+      #   (the message names only the kind of failure)
+      def refresh_order(session, game, league, season)
+        raise ArgumentError, "There is no ESPN to read the order from here." if demo? || offline?
+
+        team_ids = session.draft.snapshot.teams.map { it[:id] }
+        order = @reviews.draft_order(game, league[:league_id], season: season, team_ids: team_ids)
+        raise ArgumentError, "ESPN has no draft order for this league yet, so the board keeps its current order." unless order
+
+        @lock.synchronize { apply_order(session, order.team_ids, :espn) }
+      rescue SportsIngest::Error => e
+        raise ArgumentError, "Couldn't read the draft order. #{failure_reason(e)}"
+      end
+
+      # Shuffles the teams into a new draft order, for a mock or a dry run. Only before the first pick: a
+      # shuffle under picks already made would move them to other teams.
+      #
+      # @param session [Session]
+      # @return [void]
+      # @raise [ArgumentError] once picks have been made
+      def randomize_order(session)
+        @lock.synchronize do
+          raise ArgumentError, "Start over before randomizing: picks already made would move to other teams." if session.draft.picks.any?
+
+          apply_order(session, session.draft.snapshot.teams.map { it[:id] }.shuffle, :randomized)
+        end
+      end
+
       # Picks a player for the team on the clock.
       #
       # @param session [Session]
@@ -181,31 +219,39 @@ module DraftTools
       end
 
       # Replaces the session's draft with one over +snapshot+, replaying the picks made so far.
-      def swap_in(session, snapshot)
+      def swap_in(session, snapshot, touch: true)
         old = session.draft.snapshot
+        # A mock's randomized order survives a data refresh (ESPN's own order would replace it).
+        if touch && old.order_source == :randomized && old.order.sort == snapshot.order.sort
+          snapshot = snapshot.with_order(old.order, source: :randomized, at: Time.parse(old.order_at))
+        end
         picks = session.draft.picks.map(&:player_id)
         draft = LiveDraft.new(snapshot)
         lost = restore(draft, picks)
         notes = []
         if lost
-          kept = @store.set_aside(*session.key)
+          kept = @store&.set_aside(*session.key)
           notes << lost.sub("(it was rebuilt)", "(the data was refreshed)") +
             (kept ? " The old snapshot and picks were kept beside the saved files, ending in .#{kept}." : "")
         end
-        notes << "The team order changed, so the picks already made now follow the new order." if picks.any? && old.teams.map { it[:id] } != snapshot.teams.map { it[:id] }
+        notes << "The draft order changed, so the picks already made now follow the new order." if picks.any? && old.order != snapshot.order
         mine = session.my_team_id
         mine_gone = mine && snapshot.teams.none? { it[:id] == mine }
         notes << "Your team is no longer in the league's team list, so choose it again." if mine_gone
-        @store.save(snapshot) # the last step that can fail before the session changes
+        @store.save(snapshot) unless @demo # the last step that can fail before the session changes
         session.my_team_id = snapshot.my_team_id if mine_gone
         session.notice = notes.empty? ? nil : notes.join(" ")
         session.draft = draft
-        session.updated_at = Time.now
+        session.updated_at = Time.now if touch
         begin
           persist(session)
         rescue SystemCallError, IOError
           session.notice = [session.notice, "The board was refreshed, but its progress could not be saved."].compact.join(" ")
         end
+      end
+
+      def apply_order(session, team_ids, source)
+        swap_in(session, session.draft.snapshot.with_order(team_ids, source: source), touch: false)
       end
 
       # What kind of failure it was, in words that name no URL, path or ID.

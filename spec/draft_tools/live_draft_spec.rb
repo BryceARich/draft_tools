@@ -28,6 +28,23 @@ RSpec.describe DraftTools::LiveDraft do
     expect(draft.on_the_clock).to be_nil
   end
 
+  it "follows the snapshot's draft order, snaked, not the team list's" do
+    ordered = snapshot.with_order([3, 1, 2], source: :espn)
+    live = described_class.new(ordered)
+    order = 6.times.map { live.on_the_clock.tap { live.pick(live.available.first.player_id) } }
+    expect(order).to eq([3, 1, 2, 2, 1, 3])
+    expect(snapshot.order).to eq([1, 2, 3]) # no order set: the team list's
+    expect(ordered.order_source).to eq(:espn)
+  end
+
+  it "keeps its order through a save and load, and refuses an order that isn't every team once" do
+    ordered = snapshot.with_order([2, 3, 1], source: :randomized, at: Time.utc(2026, 12, 23, 6))
+    loaded = DraftTools::DraftSnapshot.from_h(JSON.parse(JSON.generate(ordered.to_h), symbolize_names: true))
+    expect([loaded.order, loaded.order_source, loaded.order_at]).to eq([[2, 3, 1], :randomized, "2026-12-23T06:00:00Z"])
+    expect(DraftTools::DraftSnapshot.from_h(JSON.parse(JSON.generate(snapshot.to_h), symbolize_names: true)).order_source).to eq(:team_list)
+    expect { snapshot.with_order([1, 2], source: :espn) }.to raise_error(ArgumentError, /every team once/)
+  end
+
   it "removes taken players and lets a pick be taken back" do
     draft.pick(1)
     expect(draft.available.map(&:player_id)).not_to include(1)
