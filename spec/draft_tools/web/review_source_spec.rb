@@ -254,7 +254,10 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
   let(:rosters_reader) { instance_double(read::Rosters) }
   let(:pool) { instance_double(read::PlayerPool) }
   let(:team) { Struct.new(:id, :owner_ids) }
-  let(:source) { described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" }) }
+  let(:source) do
+    described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" },
+      fresh_client: ->(_game) { client }, fresh_pool: ->(_game) { pool })
+  end
 
   # Invented league and players: two teams, one centre and one bench spot each, goals (stat 13) worth
   # 2 points. The players are the library's own model classes (so the fields are the ones ESPN reads
@@ -269,7 +272,10 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
       season: season, stats: {"13" => goals, "30" => 70}, eligible_slots: ["C"])
   end
 
+  let(:espn_settings) { {"settings" => {"draftSettings" => {"pickOrder" => [2, 1], "orderType" => "RANDOM", "date" => 1_800_000_000_000}}} }
+
   before do
+    allow(client).to receive(:league).with(55, season: 2026, views: ["mSettings"]).and_return(espn_settings)
     allow(read::LeagueSettings).to receive(:new).with(client: client).and_return(settings_reader)
     allow(read::Rosters).to receive(:new).with(client: client).and_return(rosters_reader)
     allow(settings_reader).to receive(:fetch).with(55, season: 2026).and_return(settings)
@@ -297,6 +303,7 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
 
   it "reads past the gem's cache when asked for a fresh snapshot" do
     fresh_client = instance_double(read::Client)
+    allow(fresh_client).to receive(:league).and_return(espn_settings)
     allow(read::LeagueSettings).to receive(:new).with(client: fresh_client).and_return(settings_reader)
     allow(read::Rosters).to receive(:new).with(client: fresh_client).and_return(rosters_reader)
     cached = ->(_game) { raise "the cached reader must not be used for a refresh" }
@@ -313,6 +320,41 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     described_class.new.instance_variable_get(:@fresh_client).call(:hockey)
   end
 
+  it "takes the draft order from ESPN's draft settings, and says where it came from" do
+    snapshot = source.snapshot(:hockey, 55, season: 2026)
+    expect(snapshot.draft_order).to eq([2, 1])
+    expect(snapshot.order_source).to eq(:espn)
+    expect(snapshot.order_at).not_to be_nil
+    expect([snapshot.order_read, snapshot.espn_order]).to eq([:ok, [2, 1]])
+  end
+
+  it "falls back to the team list when ESPN has no usable order" do
+    allow(client).to receive(:league).and_return({"settings" => {"draftSettings" => {"pickOrder" => [9, 1]}}})
+    snapshot = source.snapshot(:hockey, 55, season: 2026)
+    expect(snapshot.draft_order).to be_nil
+    expect(snapshot.order_source).to eq(:team_list)
+    expect(snapshot.order).to eq([1, 2])
+    expect(snapshot.order_read).to eq(:none) # asked, and ESPN had none: not the same as a failed read
+  end
+
+  it "falls back to the team list when ESPN can't be asked for the order, whatever the failure" do
+    [SportsIngest::SourceChangedError, SportsIngest::HTTPError, SportsIngest::AuthError].each do |error|
+      allow(client).to receive(:league).and_raise(error.new("failed", source: :espn))
+      snapshot = source.snapshot(:hockey, 55, season: 2026)
+      expect([snapshot.order_source, snapshot.order_read]).to eq([:team_list, :failed])
+    end
+  end
+
+  it "reads the order past the cache even for an ordinary snapshot" do
+    cached = instance_double(read::Client)
+    allow(cached).to receive(:league).and_raise("the cached reader must not be used for the order")
+    allow(read::LeagueSettings).to receive(:new).with(client: cached).and_return(settings_reader)
+    allow(read::Rosters).to receive(:new).with(client: cached).and_return(rosters_reader)
+    source = described_class.new(client: ->(_game) { cached }, pool: ->(_game) { pool }, swid: -> { "{bbb}" },
+      fresh_client: ->(_game) { client }, fresh_pool: ->(_game) { pool })
+    expect(source.snapshot(:hockey, 55, season: 2026).order_source).to eq(:espn)
+  end
+
   it "names players from the projection even when last season has no line for them" do
     allow(pool).to receive(:actual_stats).with(seasons: [2025]).and_return([line(1, 2025, 38)])
     snapshot = source.snapshot(:hockey, 55, season: 2026)
@@ -325,7 +367,7 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_return([line(1, 2024, 38), line(2, 2024, 28), line(3, 2024, 18)])
     plain = source.snapshot(:hockey, 55, season: 2026)
     guarded = described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" },
-      board_options: {availability: {unproven: 0.5, seen_in: :last_season}}).snapshot(:hockey, 55, season: 2026)
+      fresh_client: ->(_game) { client }, fresh_pool: ->(_game) { pool }, board_options: {availability: {unproven: 0.5, seen_in: :last_season}}).snapshot(:hockey, 55, season: 2026)
     expect(plain.players.first.player_id).to eq(4) # the board believes the projection
     expect(guarded.players.map(&:player_id)).not_to start_with(4) # player 4 has no line last season
     expect(guarded.players.find { it.player_id == 4 }.projected_points).to be < plain.players.find { it.player_id == 4 }.projected_points
@@ -335,7 +377,8 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     allow(pool).to receive(:projected_stats).with(seasons: [2025])
       .and_return([line(1, 2025, 40), line(2, 2025, 30), line(3, 2025, 20), line(4, 2025, 45)])
     options = {availability: {unproven: 0.5, seen_in: :last_season}}
-    guard = ->(opts) { described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" }, board_options: opts) }
+    guard = ->(opts) { described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" },
+      fresh_client: ->(_game) { client }, fresh_pool: ->(_game) { pool }, board_options: opts) }
     allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_raise(SportsIngest::NotFound.new("none", source: :espn))
     expect(guard.(options).snapshot(:hockey, 55, season: 2026).players.first.player_id).to eq(4)
     statless = read::PlayerStats.new(player_id: 4, full_name: "Invented 4", pro_team_id: 1, default_position_id: 1, game: :hockey,
@@ -350,7 +393,7 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     allow(pool).to receive(:actual_stats).with(seasons: [2024]).and_return([line(1, 2024, 38), line(2, 2024, 28), line(3, 2024, 18)])
     allow(pool).to receive(:actual_stats).with(seasons: [2023]).and_return([line(4, 2023, 40)])
     build = ->(scope) { described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" },
-      board_options: {availability: {unproven: 0.5, seen_in: scope}}).snapshot(:hockey, 55, season: 2026) }
+      fresh_client: ->(_game) { client }, fresh_pool: ->(_game) { pool }, board_options: {availability: {unproven: 0.5, seen_in: scope}}).snapshot(:hockey, 55, season: 2026) }
     expect(build.(:last_season).players.map(&:player_id)).not_to start_with(4)
     expect(build.(:history).players.first.player_id).to eq(4)
   end

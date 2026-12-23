@@ -18,6 +18,17 @@
         <%= names.fetch(clock) %><% if clock == mine %> <span class="tag you">you</span> <strong>You're on the clock</strong><% end %>
       <% end %>
     </div>
+    <% stamp = ->(iso) { Time.iso8601(iso).localtime.strftime("%b %-d, %-l:%M %p") if iso } %>
+    <p class="order-banner" role="status"><strong>Draft order:</strong>
+      <% if snap.order_source == :espn %>from ESPN, read <%= stamp.(snap.order_at) %>. ESPN may change it shortly before the draft, so press Refresh order then.
+      <% elsif snap.order_source == :randomized %>randomized for this mock, <%= stamp.(snap.order_at) %>.<%= snap.espn_order ? " ESPN's order is saved with this board." : "" %>
+      <% elsif snap.order_read == :none %>the league's team list, snaked. ESPN had no usable order when asked <%= stamp.(snap.order_read_at) %>, so "on the clock" may be wrong until you press Refresh order.
+      <% elsif snap.order_read == :failed %>the league's team list, snaked. ESPN's order couldn't be read <%= stamp.(snap.order_read_at) %>, so "on the clock" may be wrong. Press Refresh order to try again.
+      <% elsif refresh == :enabled && snap.order_read == :unknown %>the league's team list, snaked. This board was saved before ESPN's order was read, so "on the clock" may be wrong until you press Refresh order.
+      <% else %>the league's team list, snaked.
+      <% end %>
+      <% if game == :football %>For football, ESPN's order matched the real first round in the two league-seasons checked after their drafts; what it holds before the draw is unchecked.<% end %>
+    </p>
     <div class="controls">
       <form method="post" action="<%= draft_board_path(game, league, "team") %>" class="inline"><%== keep_fields %>
         <label>My team <select name="team_id"><% snap.teams.each do |team| %><option value="<%= team[:id] %>"<%= " selected" if team[:id] == mine %>><%= team[:name] %></option><% end %></select></label>
@@ -29,7 +40,14 @@
       </form>
       <form method="post" action="<%= draft_board_path(game, league, "undo") %>" class="inline"><%== keep_fields %><button<%= " disabled" if draft.picks.empty? %>>Undo last pick</button></form>
       <form method="post" action="<%= draft_board_path(game, league, "reset") %>" class="inline"><%== keep_fields %><button>Start over</button></form>
+      <form method="post" action="<%= draft_board_path(game, league, "randomize-order") %>" class="inline"<%== %( onsubmit="return confirm('This replaces ESPN\\'s draft order with a random one, for a mock. Use ESPN\\'s order brings it back. Continue?')") if snap.order_source == :espn %>><%== keep_fields %><button<%== ' disabled title="Start over first: a shuffle would move picks already made to other teams."' if draft.picks.any? %>>Randomize order</button></form>
+      <% if snap.espn_order && snap.order_source != :espn %>
+        <form method="post" action="<%= draft_board_path(game, league, "espn-order") %>" class="inline"<%== %( onsubmit="return confirm('The picks already made will follow ESPN\\'s order, so they may go to other teams. Continue?')") if draft.picks.any? %>><%== keep_fields %><button>Use ESPN's order</button></form>
+      <% end %>
       <% unless refresh == :hidden %>
+        <form method="post" action="<%= draft_board_path(game, league, "refresh-order") %>" class="inline"<%== %( onsubmit="return confirm('The picks already made will follow the order ESPN gives now, so they may go to other teams. Continue?')") if draft.picks.any? %>><%== keep_fields %>
+          <button<%== ' disabled title="Not available in demo mode: there is no ESPN to read."' if refresh == :disabled %>>Refresh order</button>
+        </form>
         <form method="post" action="<%= draft_board_path(game, league, "refresh") %>" class="inline">
           <%== keep_fields %>
           <button<%= " disabled" if refresh == :disabled || session.refreshing %>>Refresh data</button>

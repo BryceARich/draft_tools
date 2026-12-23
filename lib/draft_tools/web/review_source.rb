@@ -138,7 +138,17 @@ module DraftTools
         board, eligibility, value_board, projected_lines, past = build_board(pool, RescoreHistory.new(rules), rules, settings, start, game)
         names = (projected_lines + past.flatten).to_h { [it.player_id, it.full_name] }
         slots = settings.fetch(:roster_slots)
+        team_ids = settings[:teams].map { it[:id] }
+        asked = Time.now.utc.iso8601
+        order, read = begin
+          found = draft_order(game, league_id, season: season, team_ids: team_ids)
+          [found, (found ? :ok : :none)]
+        rescue SportsIngest::Error
+          [nil, :failed] # an optional extra read: without it the board says it is using the team list
+        end
         DraftSnapshot.new(game: game, season: season, league_id: league_id, league_name: league_name,
+          draft_order: order&.team_ids, order_source: (order ? :espn : :team_list), order_at: (asked if order),
+          espn_order: order&.team_ids, order_read: read, order_read_at: asked,
           teams: settings[:teams].map { {id: it[:id], name: it[:name]} },
           my_team_id: DraftReview.my_team_id(rosters, @swid.call), bench: slots.fetch(ValueBoard::BENCH, 0),
           starting_slots: value_board.starting_slots, flex: value_board.flex_slots,
@@ -146,6 +156,21 @@ module DraftTools
             DraftSnapshot::Player.new(player_id: row.player_id, name: names.fetch(row.player_id, "ESPN player ##{row.player_id}"),
               slots: Array(eligibility[row.player_id]), projected_points: row.projected_points.to_f, value: row.value.to_f)
           end)
+      end
+
+      # ESPN's round-one draft order for a league, read past the gem's cache.
+      #
+      # @param game [Symbol]
+      # @param league_id [Integer]
+      # @param season [Integer]
+      # @param team_ids [Array<Integer>] the league's teams
+      # @return [DraftOrder::Result, nil] +nil+ when ESPN has no usable order (the board then uses the
+      #   team list's order and says so)
+      # @raise [SportsIngest::Error] if ESPN can't be read (a timeout, rejected cookies)
+      def draft_order(game, league_id, season:, team_ids:)
+        DraftOrder.read(@fresh_client.call(game), league_id, season: season, team_ids: team_ids)
+      rescue SportsIngest::NotFound
+        nil # ESPN has no settings to read for it
       end
 
       # @return [Boolean] false: this source reads the user's own leagues

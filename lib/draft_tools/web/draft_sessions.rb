@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "monitor"
+require "time"
 
 module DraftTools
   module Web
@@ -99,6 +100,66 @@ module DraftTools
         end
       end
 
+      # Re-reads the league's draft order from ESPN and applies it. The picks made so far are replayed in
+      # the same order of players onto the new order, so the teams they belong to may change; the notice
+      # says so. Unlike {#refresh} it reads only the draft settings, and waits for the answer.
+      #
+      # @param session [Session]
+      # @param game [Symbol]
+      # @param league [Hash] +:league_id+ and +:name+
+      # @param season [Integer]
+      # @return [void]
+      # @raise [ArgumentError] in the demo or offline, when ESPN has no usable order, or when ESPN can't be read
+      #   (the message names only the kind of failure)
+      def refresh_order(session, game, league, season)
+        raise ArgumentError, "There is no ESPN to read the order from here." if demo? || offline?
+
+        team_ids = session.draft.snapshot.teams.map { it[:id] }
+        asked = Time.now # the order is as of this moment, however long the answer takes
+        order = @reviews.draft_order(game, league[:league_id], season: season, team_ids: team_ids)
+        unless order
+          record_order_read(session, :none, asked)
+          raise ArgumentError, "ESPN has no draft order for this league yet, so the board keeps its current order."
+        end
+
+        @lock.synchronize do
+          # a data refresh may have swapped in a different team list while ESPN was being read
+          raise ArgumentError, "The league's teams changed while the order was read; try again." unless order.team_ids.sort == session.draft.snapshot.teams.map { it[:id] }.sort
+
+          current = parse_time(session.draft.snapshot.order_read_at)
+          raise ArgumentError, "A newer order was read from ESPN while this one was loading, so the board kept the newer one." if current && current > asked
+
+          apply_order(session, order.team_ids, :espn, at: asked)
+        end
+      rescue SportsIngest::Error => e
+        record_order_read(session, :failed, asked)
+        raise ArgumentError, "Couldn't read the draft order. #{failure_reason(e)}"
+      end
+
+      # Puts the board back on the order ESPN last gave (kept beside a mock's shuffle), without asking ESPN, so it
+      # works offline too.
+      #
+      # @param session [Session]
+      # @return [void]
+      # @raise [ArgumentError] if no ESPN order was saved with this board
+      def restore_espn_order(session)
+        @lock.synchronize { swap_in(session, session.draft.snapshot.with_espn_order, touch: false) }
+      end
+
+      # Shuffles the teams into a new draft order, for a mock or a dry run. Only before the first pick: a
+      # shuffle under picks already made would move them to other teams.
+      #
+      # @param session [Session]
+      # @return [void]
+      # @raise [ArgumentError] once picks have been made
+      def randomize_order(session)
+        @lock.synchronize do
+          raise ArgumentError, "Start over before randomizing: picks already made would move to other teams." if session.draft.picks.any?
+
+          apply_order(session, session.draft.snapshot.teams.map { it[:id] }.shuffle, :randomized)
+        end
+      end
+
       # Picks a player for the team on the clock.
       #
       # @param session [Session]
@@ -181,31 +242,97 @@ module DraftTools
       end
 
       # Replaces the session's draft with one over +snapshot+, replaying the picks made so far.
-      def swap_in(session, snapshot)
+      def swap_in(session, snapshot, touch: true)
         old = session.draft.snapshot
+        snapshot, order_note = carry_order(old, snapshot) if touch
         picks = session.draft.picks.map(&:player_id)
         draft = LiveDraft.new(snapshot)
         lost = restore(draft, picks)
         notes = []
         if lost
-          kept = @store.set_aside(*session.key)
+          kept = @store&.set_aside(*session.key)
           notes << lost.sub("(it was rebuilt)", "(the data was refreshed)") +
             (kept ? " The old snapshot and picks were kept beside the saved files, ending in .#{kept}." : "")
         end
-        notes << "The team order changed, so the picks already made now follow the new order." if picks.any? && old.teams.map { it[:id] } != snapshot.teams.map { it[:id] }
+        notes << "The draft order changed, so the picks already made now follow the new order." if picks.any? && old.order != snapshot.order
+        notes << order_note if order_note
         mine = session.my_team_id
         mine_gone = mine && snapshot.teams.none? { it[:id] == mine }
         notes << "Your team is no longer in the league's team list, so choose it again." if mine_gone
-        @store.save(snapshot) # the last step that can fail before the session changes
+        @store.save(snapshot) unless @demo # the last step that can fail before the session changes
         session.my_team_id = snapshot.my_team_id if mine_gone
         session.notice = notes.empty? ? nil : notes.join(" ")
         session.draft = draft
-        session.updated_at = Time.now
+        session.updated_at = Time.now if touch
         begin
           persist(session)
         rescue SystemCallError, IOError
           session.notice = [session.notice, "The board was refreshed, but its progress could not be saved."].compact.join(" ")
         end
+      end
+
+      def apply_order(session, team_ids, source, at: Time.now)
+        swap_in(session, session.draft.snapshot.with_order(team_ids, source: source, at: at), touch: false)
+      end
+
+      # What a data refresh does with the draft order. The newest order ESPN gave wins, whether it came with
+      # the refresh or from a Refresh order pressed while it ran; a refresh in which ESPN had none or couldn't be
+      # read keeps the earlier one; a mock's shuffle stays in use, with ESPN's order kept beside it.
+      #
+      # @return [Array(DraftSnapshot, String, nil)] the snapshot to use, and what to tell the user about the order
+      def carry_order(old, new)
+        ids = new.teams.map { it[:id] }.sort
+        older = old.espn_order if old.espn_order && old.espn_order.sort == ids
+        old_at = parse_time(old.order_read_at) if older
+        new_at = parse_time(new.order_read_at)
+        keep_old = older && (new.order_read != :ok || (old_at && new_at && old_at > new_at))
+        espn, read, read_at = keep_old ? [older, :ok, old.order_read_at] : [new.espn_order, new.order_read, new.order_read_at]
+        active =
+          if old.order_source == :randomized && old.order.sort == ids then [old.draft_order, :randomized, old.order_at]
+          elsif espn then [espn, :espn, read_at]
+          else [nil, :team_list, nil]
+          end
+        snapshot = new.with_order_state(draft_order: active[0], order_source: active[1], order_at: active[2],
+          espn_order: espn, order_read: read, order_read_at: read_at)
+        [snapshot, order_note(old, new, keep_old, older, snapshot.order_source)]
+      end
+
+      # Notes that ESPN was asked for the order and gave none, or couldn't be read, so the banner says why the
+      # board is on the team list. The order and the picks don't change. Skipped if a newer read is held, or if an ESPN order is held (its read time must stay).
+      def record_order_read(session, status, asked)
+        @lock.synchronize do
+          snapshot = session.draft.snapshot
+          current = parse_time(snapshot.order_read_at)
+          return if current && current > asked
+          return if snapshot.espn_order # the time it holds is when that order was read; a failed ask must not replace it
+
+          noted = snapshot.with_order_state(order_read: status, order_read_at: asked.utc.iso8601)
+          session.draft = LiveDraft.new(noted).tap { restore(it, session.draft.picks.map(&:player_id)) }
+          @store.save(noted) unless @demo
+        end
+      rescue SystemCallError, IOError
+        nil # the note is a courtesy; the refusal below still reaches the user
+      end
+
+      def parse_time(text)
+        Time.parse(text) if text
+      rescue ArgumentError, TypeError
+        nil
+      end
+
+      def order_note(old, new, keep_old, older, in_use)
+        return unless %i[none failed].include?(new.order_read)
+
+        why = (new.order_read == :none) ? "ESPN had no draft order this time" : "the draft order couldn't be read from ESPN this time"
+        read = parse_time(old.order_read_at)
+        kept = if in_use == :randomized
+          " The mock's shuffle stays in use."
+        elsif older && keep_old
+          " The board kept the ESPN order#{" read #{read.localtime.strftime("%b %-d, %-l:%M %p")}" if read}."
+        else
+          " The board is using the league's team list."
+        end
+        "The data was refreshed, but #{why}, so the order was not refreshed.#{kept} Press Refresh order to try again."
       end
 
       # What kind of failure it was, in words that name no URL, path or ID.
