@@ -68,6 +68,25 @@ Re-run on 2026-12-22 with the rules ADR 0051 added (position limits enforced, a 
 - **Same kind does not help football** the way it does hockey (pick total 2541 to 2506), but projection ranking recovers most of it.
 - Football lineups are weekly, so the lineup is the measure that decides football changes (ADR 0051 item 5); bye weeks will matter for bench value (a later follow-up, not built).
 
+### Pick total or best lineup? (added 2026-12-22)
+
+The maintainer asked whether the two measures reward different picks, and what each direction gives up. Football, 58 team-seasons, real room (one team on a strategy at a time, the rest as drafted), position limits on. "Bench share" is the part of the pick total that is not in the best lineup (players who never start). "Picks not in ours" is the share of a strategy's picks that our board did not make.
+
+| Strategy | Pick total | Best lineup | Bench share of pick total | Picks not in ours |
+|---|---|---|---|---|
+| Our board (value) | 2541 | 1650 | 35.1% | 0% |
+| Best overall by blended points | 2668 | 1430 | 46.4% | 45% |
+| Our board with tiers | 2314 | 1720 | 25.7% | 44% |
+| Actual picks | 2481 | 1757 | 29.2% | 67% |
+
+Legend: pick total counts every player picked; best lineup counts only the best starting lineup the picks allow, weekly lineups being what football scores.
+
+- **The two measures pick different players, and the difference is large.** About 45% of the picks of the pick-total board ("best overall") are not our board's picks, and it ends with 46% of its points on the bench. It gets +127 pick-total points over our board and gives up -220 best-lineup points (-13%).
+- **The other direction:** tiers give up -227 pick-total points (-9%) to gain +70 best-lineup points (+4.3%, in both periods). The real picks have the best lineup of any strategy here (1757) with a pick total 60 below ours.
+- **In both periods:** the order of lineup scores is the same in 2018-23 and 2024-26 (best overall lowest, then ours, tiers, real picks), and the pick-total order is the reverse for best overall against tiers.
+- **What this says:** pick total rewards depth; football scores only the starters, so a pick-total board over-buys depth. No strategy here maximizes best lineup, and none is built to. The real picks come closest to the lineup measure, and our board trails them there (-6.1%) while leading on pick total (+2.4%). Changes for football should therefore be judged on the lineup (ADR 0051 item 5), and a board that optimizes the lineup directly (weekly starters, bye weeks) is the next step, not built here.
+- Not measured: a hindsight-optimal lineup for a given pick total, which would bound the gap but needs the actual season's points to choose picks, so it is not a strategy anyone could use.
+
 This ADR does **not** act on these findings; it makes football run. The gap between pick total and lineup is the follow-up question.
 
 ## Alternatives considered

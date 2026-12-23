@@ -31,13 +31,22 @@ module DraftTools
       # @param pool [#call] builds a +SportsIngest::ESPN::Read::PlayerPool+ for a game Symbol
       # @param swid [#call] returns the configured SWID String, or +nil+
       # @param board_options [Hash] extra {ValueBoard} options for the board, such as +availability:+ (hockey only)
+      # @param fresh_client [#call] like +client+ but reading ESPN directly, past the gem's raw cache and
+      #   its stale-on-error fallback; used for a refresh
+      # @param fresh_pool [#call] like +pool+, over the +fresh_client+
       def initialize(client: ->(game) { SportsIngest::ESPN::Read::Client.new(game: game) },
         pool: ->(game) { SportsIngest::ESPN::Read::PlayerPool.new(game: game) },
-        swid: -> { SportsIngest.configuration.espn_swid&.reveal }, board_options: {})
+        swid: -> { SportsIngest.configuration.espn_swid&.reveal },
+        fresh_client: ->(game) {
+          SportsIngest::ESPN::Read::Client.new(game: game, http: SportsIngest::HTTP::Client.new(source: :espn))
+        },
+        fresh_pool: nil, board_options: {})
         @board_options = board_options
         @client = client
         @pool = pool
         @swid = swid
+        @fresh_client = fresh_client
+        @fresh_pool = fresh_pool || ->(game) { SportsIngest::ESPN::Read::PlayerPool.new(game: game, client: @fresh_client.call(game)) }
       end
 
       # A league's draft review for one season.
@@ -102,7 +111,7 @@ module DraftTools
           starting_slots: slots, flex: value_board.flex_slots, games: games, season_games: SeasonGames.for(game, start),
           position_limits: value_board.position_limits)
         names = (projected_lines + past.flatten + actual).to_h { [it.player_id, it.full_name] }
-        BacktestReport.new(backtest, names: names, teams: settings[:teams].to_h { [it[:id], it[:name]] })
+        BacktestReport.new(backtest, names: names, teams: settings[:teams].to_h { [it[:id], it[:name]] }, game: game)
       end
 
       # A league's draft snapshot for the draft of +season+ (ADR 0007): the same board the backtest uses,
@@ -114,15 +123,17 @@ module DraftTools
       # @param season [Integer] ESPN's season ID of the draft
       # @param league_name [String, nil] the league's name, kept in the snapshot for listing
       # @return [DraftSnapshot]
+      # @param fresh [Boolean] read ESPN directly, past the gem's cache, so a refresh can't come back with
+      #   old data (and fails if ESPN can't be reached)
       # @raise [SportsIngest::AuthError] if the cookies are missing or ESPN rejects them
       # @raise [ScoringRules::UnsupportedFormat] for a league that isn't scored by points
       # @raise [ValueBoard::PoolTooSmall] if ESPN's player pool is missing players
-      def snapshot(game, league_id, season:, league_name: nil)
-        client = @client.call(game)
+      def snapshot(game, league_id, season:, league_name: nil, fresh: false)
+        client = (fresh ? @fresh_client : @client).call(game)
         settings = SportsIngest::ESPN::Read::LeagueSettings.new(client: client).fetch(league_id, season: season)
         rosters = SportsIngest::ESPN::Read::Rosters.new(client: client).fetch(league_id, season: season)
         rules = ScoringRules.from_settings(settings)
-        pool = @pool.call(game)
+        pool = (fresh ? @fresh_pool : @pool).call(game)
         start = season - START_YEAR_OFFSET.fetch(game)
         board, eligibility, value_board, projected_lines, past = build_board(pool, RescoreHistory.new(rules), rules, settings, start, game)
         names = (projected_lines + past.flatten).to_h { [it.player_id, it.full_name] }

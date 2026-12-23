@@ -192,6 +192,66 @@ same-room ones. What is left may be knowledge the board lacks (news, prospects, 
 backtest cannot test, or the yardstick: points per late pick counts every pick, but only the points
 of a team's best lineup count, so a bench player's season mostly doesn't.
 
+## Late-round gap re-check (2026-12-22)
+
+After the position limits, the board replay rule and the drafting shape, where does our board still trail the real picks? Real-picks room, drafting shape on, 76 team-seasons, average points a pick (aggregates only). "Real picks" are every team's real picks, not only the maintainer's; the maintainer's own team is in the second table.
+
+| Rounds | Real picks, all teams | Our picks | Difference | Real picks' projection | Our picks' projection |
+|---|---|---|---|---|---|
+| 1-5 | 287.0 | 301.4 | +14.4 | 266.6 | 279.6 |
+| 6-10 | 223.9 | 242.0 | +18.1 | 205.6 | 226.5 |
+| 11-16 | 193.8 | 173.2 | -20.5 | 176.1 | 186.6 |
+| 17-22 | 162.1 | 175.1 | +13.0 | 152.2 | 191.3 |
+
+The maintainer's own team (10 team-seasons across the two leagues, so small numbers; same room):
+
+| Rounds | Real picks, own team | Our picks | Difference | Under 20 points, real | Under 20 points, ours |
+|---|---|---|---|---|---|
+| 11-16 | 219.9 | 187.2 | -32.7 | 0% | 7% |
+| 17-22 | 181.7 | 191.1 | +9.4 | 0% | 10% |
+
+The own team shows the same shape as all teams: behind in rounds 11-16, ahead in 17-22, and a tail of late picks that score under 20 points which the real picks almost never have.
+
+- **The gap is left in rounds 11-16 only**, about -4 points a pick over rounds 11-22 (178 against 174), and mainly in 2025-26 (166.4 against 157.0, 31 team-seasons); in 2022-24 rounds 11-22 are level (185.9 against 186.0).
+- **A likely explanation is busts, not position.** Rounds 11-22 position shares are close (forwards 58% and 55%, defensemen 33% and 30%, goalies 10% and 15%). But 10% of our late picks score under 20 points against 2% of the real picks (forwards 14% against 2%, goalies 15% against 5%, defensemen none). Those players were projected near 199 points, so the board believed in them. Leaving them out lifts our late picks to 193.8 a pick against the real picks' 181.0 (+13), but that cut picks on the result: it removes 10% of our picks and 2% of theirs, so it favors our board and is not a test. It shows where the gap sits, not what causes it.
+- **Why it matters:** the projections include players who then barely played (injured, sent down, left the league). The maintainer sees that news at the draft; the board does not.
+
+### Is the late gap just the price of our early lead?
+
+The maintainer's question: do we overperform so much early that later rounds are bound to look worse against the real draft? Tested by copying the real picks for the first rounds and using our board only after, for each team-season (76, drafting shape on, hockey pick total, one team changed at a time). Reproduce with `script/late_gap_matched.rb` (your own leagues, ESPN cookies; `ROOM=real` or `ROOM=same`, and `OUT=` a folder outside the repo). From round 11 our board takes over a roster built by the real picks with the goalies-first shape applied, which may itself cost some of the points in rounds 11-16.
+
+**Answer: in the real room, pooled, copying the early picks did not close the gap, and the pooled gap comes from 2025-26 (31 team-seasons). In 2022-24 it is not there. In the same room it is not there at all, so the cause is open.**
+
+Real room (the other teams draft as they did), average points a team-season, difference from the real picks. "Matched" copies the real picks through round 10, then uses our board:
+
+| Period | Measure | Real picks | Our board | Matched to round 10 |
+|---|---|---|---|---|
+| All 76 | Total | 4690 | 4807 | 4634 |
+| All 76 | Rounds 1-10 | 2555 | 2717 | 2555 |
+| All 76 | Rounds 11-22 | 2135 | 2090 | 2080 |
+| All 76 | Picks under 20 points, rounds 11-22 | 0.21 | 1.22 | 1.33 |
+| 2022-24 (45) | Rounds 11-22 | 2231 | 2233 | 2243 |
+| 2022-24 (45) | Picks under 20 points, rounds 11-22 | 0.22 | 1.07 | 1.22 |
+| 2025-26 (31) | Rounds 11-22 | 1996 | 1883 | 1843 |
+| 2025-26 (31) | Picks under 20 points, rounds 11-22 | 0.19 | 1.45 | 1.48 |
+
+Same room (every other team drafts by our board; "real picks" means that team keeps its real picks):
+
+| Period | Measure | Real picks | Our board | Matched to round 10 |
+|---|---|---|---|---|
+| All 76 | Total | 4633 | 4671 | 4714 |
+| All 76 | Rounds 11-22 | 2039 | 2107 | 2120 |
+| 2022-24 (45) | Rounds 11-22 | 2163 | 2205 | 2265 |
+| 2025-26 (31) | Rounds 11-22 | 1858 | 1964 | 1910 |
+
+- **Part of the early lead is given back.** In the real room our board leads by 163 after round 10 and ends 117 ahead, about 46 points given back in rounds 11-22 (rounds 11-16 give back 123, rounds 17-22 win back 78).
+- **Matching the early picks did not close the gap in the real room:** rounds 11-22 stay 56 below the real picks pooled (2080 against 2135), so spending the good late players early is not what produces it. But the pooled number is all 2025-26 (-153 there, +12 in 2022-24).
+- **The bust tail does not depend on the early picks.** Our board has about 1.2 to 1.3 picks a team under 20 points in rounds 11-22 against 0.2 for the real picks, with or without the early picks matched, and in both periods. The shortfall in rounds 11-22 is in 2025-26 only; whether busts cause it is not proven (the bust tail is there in both periods).
+- **In the same room there is no late gap**: our board is ahead in rounds 11-22 in both periods (+68 pooled, +81 matched). So the real-room shortfall depends on what the real teams leave for us, which this test cannot explain.
+- **Not settled:** the cause. Early-round spending is unlikely (matching did not help); the bust tail is a candidate but is also present in the period with no shortfall. One period carries the result, and 31 team-seasons is a small sample.
+
+**Next step (not a decision):** the next lever is availability at draft time, not value. A ticket to test it would use ESPN's injury status and games played the season before to drop or discount a player the board cannot expect to play, and measure it by the share of late picks under 20 points and the late points a pick. Filed as #74, ready since the maintainer approved it. Nothing is built here.
+
 ## Decision
 
 Approved by the maintainer in the thread, built as the separate tickets listed under each item:

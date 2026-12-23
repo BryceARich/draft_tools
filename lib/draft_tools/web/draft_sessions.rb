@@ -17,7 +17,13 @@ module DraftTools
       #   @return [Integer, nil] the team the user picks for
       #   @!attribute [r] notice
       #   @return [String, nil] something to tell the user, such as saved picks that could not be restored
-      Session = Struct.new(:draft, :my_team_id, :key, :notice, keyword_init: true)
+      #   @!attribute [r] refreshing
+      #   @return [Boolean] whether a data refresh is running
+      #   @!attribute [r] refresh_error
+      #   @return [String, nil] why the last refresh failed; the old snapshot is still in use
+      #   @!attribute [r] updated_at
+      #   @return [Time, nil] when the snapshot was last saved or refreshed
+      Session = Struct.new(:draft, :my_team_id, :key, :notice, :refreshing, :refresh_error, :updated_at, keyword_init: true)
 
       # @param store [SnapshotStore]
       # @param reviews [#snapshot] builds a snapshot when none is saved ({ReviewSource}, {DemoReviewSource})
@@ -45,6 +51,52 @@ module DraftTools
       def fetch(game, league, season)
         key = [game, league[:league_id], season]
         @lock.synchronize { @sessions[key] ||= open_session(game, league, season, key) }
+      end
+
+      # @return [Boolean] whether this is the demo, which has no ESPN to refresh from
+      def demo?
+        @demo
+      end
+
+      # @return [Boolean] whether the server runs with no ESPN calls (+--offline+)
+      def offline?
+        @reviews.respond_to?(:offline?) && @reviews.offline?
+      end
+
+      # Rebuilds the league's snapshot from ESPN on a background thread, and when it is ready swaps it
+      # in, replaying the picks made so far onto it (a pick that no longer fits ends the replay, and the
+      # notice says how many were lost). Picks keep working on the old snapshot meanwhile. A failed
+      # build leaves the old snapshot and draft untouched and sets {Session#refresh_error}. Does
+      # nothing in the demo or offline, or while a refresh is already running.
+      #
+      # @param session [Session]
+      # @param game [Symbol]
+      # @param league [Hash] +:league_id+ and +:name+
+      # @param season [Integer]
+      # @return [Thread, nil] the running thread, or +nil+ when nothing was started
+      def refresh(session, game, league, season)
+        return if demo? || offline?
+
+        @lock.synchronize do
+          return if session.refreshing
+
+          session.refreshing = true
+          session.refresh_error = nil
+        end
+        Thread.new do
+          snapshot = @reviews.snapshot(game, league[:league_id], season: season, league_name: league[:name], fresh: true)
+          raise ArgumentError, "no draft" unless snapshot
+
+          @lock.synchronize { swap_in(session, snapshot) }
+        rescue Exception => e # rubocop:disable Lint/RescueException
+          # Whatever went wrong, the refresh must end and say so; the page never shows the raw message (it can
+          # hold the ESPN URL with the league ID, or local paths), only what kind of failure it was (ADR 0020).
+          warn "draft_tools: refresh #{e.class}\n  #{Array(e.backtrace).first(5).join("\n  ")}"
+          @lock.synchronize { session.refresh_error = "Refresh failed, so the board still has the old data. #{failure_reason(e)}" }
+          raise unless e.is_a?(StandardError) # an interrupt still stops the thread, after it said so
+        ensure
+          @lock.synchronize { session.refreshing = false }
+        end
       end
 
       # Picks a player for the team on the clock.
@@ -105,6 +157,7 @@ module DraftTools
         @lock.synchronize do
           session.draft = LiveDraft.new(session.draft.snapshot)
           session.notice = nil
+          session.refresh_error = nil
           persist(session)
         end
       end
@@ -120,7 +173,49 @@ module DraftTools
         draft = LiveDraft.new(snapshot)
         notice = restore(draft, Array(saved && saved[:picks])) ||
           (saved && saved[:damaged] && "The saved picks file couldn't be read, so the draft starts over. The old file was kept as #{saved[:damaged]}.")
-        Session.new(draft: draft, my_team_id: (saved && saved[:my_team_id]) || snapshot.my_team_id, key: key, notice: notice)
+        updated = @demo ? nil : (@store.modified_at(game, league[:league_id], season) || Time.now)
+        team = saved && saved[:my_team_id]
+        team = nil unless snapshot.teams.any? { it[:id] == team } # a saved choice the snapshot no longer has
+        Session.new(draft: draft, my_team_id: team || snapshot.my_team_id, key: key, notice: notice,
+          refreshing: false, updated_at: updated)
+      end
+
+      # Replaces the session's draft with one over +snapshot+, replaying the picks made so far.
+      def swap_in(session, snapshot)
+        old = session.draft.snapshot
+        picks = session.draft.picks.map(&:player_id)
+        draft = LiveDraft.new(snapshot)
+        lost = restore(draft, picks)
+        notes = []
+        if lost
+          kept = @store.set_aside(*session.key)
+          notes << lost.sub("(it was rebuilt)", "(the data was refreshed)") +
+            (kept ? " The old snapshot and picks were kept beside the saved files, ending in .#{kept}." : "")
+        end
+        notes << "The team order changed, so the picks already made now follow the new order." if picks.any? && old.teams.map { it[:id] } != snapshot.teams.map { it[:id] }
+        mine = session.my_team_id
+        mine_gone = mine && snapshot.teams.none? { it[:id] == mine }
+        notes << "Your team is no longer in the league's team list, so choose it again." if mine_gone
+        @store.save(snapshot) # the last step that can fail before the session changes
+        session.my_team_id = snapshot.my_team_id if mine_gone
+        session.notice = notes.empty? ? nil : notes.join(" ")
+        session.draft = draft
+        session.updated_at = Time.now
+        begin
+          persist(session)
+        rescue SystemCallError, IOError
+          session.notice = [session.notice, "The board was refreshed, but its progress could not be saved."].compact.join(" ")
+        end
+      end
+
+      # What kind of failure it was, in words that name no URL, path or ID.
+      def failure_reason(error)
+        case error
+        when SportsIngest::AuthError then "ESPN didn't accept your cookies; they have probably expired."
+        when SportsIngest::Error then "ESPN couldn't be reached, or sent something this app doesn't recognise."
+        when ScoringRules::UnsupportedFormat, ValueBoard::PoolTooSmall then "ESPN's data for this league can't be used to build a board."
+        else "Something unexpected went wrong; the server's log has the details."
+        end
       end
 
       # Replays saved picks, stopping at the first one that no longer fits the snapshot (it was

@@ -295,6 +295,24 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     expect(snapshot.players.map(&:value)).to eq(snapshot.players.map(&:value).sort.reverse)
   end
 
+  it "reads past the gem's cache when asked for a fresh snapshot" do
+    fresh_client = instance_double(read::Client)
+    allow(read::LeagueSettings).to receive(:new).with(client: fresh_client).and_return(settings_reader)
+    allow(read::Rosters).to receive(:new).with(client: fresh_client).and_return(rosters_reader)
+    cached = ->(_game) { raise "the cached reader must not be used for a refresh" }
+    source = described_class.new(client: cached, pool: cached, swid: -> { "{bbb}" },
+      fresh_client: ->(_game) { fresh_client }, fresh_pool: ->(_game) { pool })
+    expect(source.snapshot(:hockey, 55, season: 2026, fresh: true).players.map(&:player_id)).to eq([1, 2, 3, 4])
+    expect { source.snapshot(:hockey, 55, season: 2026) }.to raise_error(/cached reader/)
+  end
+
+  it "builds its fresh readers over an HTTP client with no cache around it" do
+    http = instance_double(SportsIngest::HTTP::Client)
+    allow(SportsIngest::HTTP::Client).to receive(:new).with(source: :espn).and_return(http)
+    expect(SportsIngest::ESPN::Read::Client).to receive(:new).with(game: :hockey, http: http).and_call_original
+    described_class.new.instance_variable_get(:@fresh_client).call(:hockey)
+  end
+
   it "names players from the projection even when last season has no line for them" do
     allow(pool).to receive(:actual_stats).with(seasons: [2025]).and_return([line(1, 2025, 38)])
     snapshot = source.snapshot(:hockey, 55, season: 2026)

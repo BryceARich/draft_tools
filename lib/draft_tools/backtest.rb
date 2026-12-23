@@ -115,6 +115,9 @@ module DraftTools
       unknown = Array(shape) - SHAPES
       raise ArgumentError, "unknown drafting shape #{unknown.first.inspect}" if unknown.any?
 
+      @options = {picks: picks, board: board, eligibility: eligibility, points: points, starting_slots: starting_slots,
+        flex: flex, games: games, season_games: season_games, position_limits: position_limits, displaced: displaced,
+        same_kind: same_kind, shape: shape, ranking: ranking}.freeze
       @shape = Array(shape)
       @displaced = displaced
       @same_kind = same_kind
@@ -132,6 +135,12 @@ module DraftTools
       @flex = flex
       @drafted_rank = @picks.reject(&:keeper).to_h { [it.player_id, it.overall_pick] }
     end
+
+    # The arguments this replay was built with, so another one can start from the same data with a rule
+    # changed: +Backtest.new(**backtest.options, shape: [...])+.
+    #
+    # @return [Hash{Symbol => Object}]
+    attr_reader :options
 
     # Every team in the draft.
     #
@@ -184,6 +193,26 @@ module DraftTools
       choices.sum(&:points)
     end
 
+    # The points of a team's best lineup from its picks, keepers left out: the most points any assignment
+    # of players to the league's starting slots can reach, a position slot taking a player who plays it and
+    # a flex slot (+F+, +UTIL+) one who fits it. A bench player counts only as much as he would have
+    # played (ADR 0051). Players are tried best first and kept while everyone kept can still be placed,
+    # which gives the best lineup because the placements form a matroid.
+    #
+    # @param choices [Array<Choice>]
+    # @param healthy [Boolean] leave out players who missed time ({#healthy?})
+    # @return [Float]
+    # @example
+    #   backtest.lineup_total(backtest.run(:ours).fetch(team_id))
+    def lineup_total(choices, healthy: false)
+      choices = choices.reject(&:keeper)
+      choices = choices.select { healthy?(it.player_id) } if healthy
+      places = @slots.flat_map { |slot, count| [slot] * count }
+      holder = {}
+      choices.sort_by { -it.points }.each { |choice| place(choice, places, holder, {}) }
+      holder.values.sum(&:points)
+    end
+
     # Whether a player played enough of the season to count as healthy; true when games aren't known.
     #
     # @param player_id [Integer]
@@ -202,10 +231,12 @@ module DraftTools
     # @param strategies [Array<Symbol>] to compare, such as +%i[real ours highest_drafted]+
     # @param opponents [Symbol] what every other team does: +:real+, or any strategy
     # @param healthy [Boolean] leave out players who missed time ({#healthy?})
+    # @param lineup [Boolean] score each team's best lineup ({#lineup_total}) instead of its pick total
     # @return [Hash] +:totals+ strategy => league total, +:by_team+ strategy => team ID => total
-    def league_summary(strategies, opponents: :real, healthy: false)
+    def league_summary(strategies, opponents: :real, healthy: false, lineup: false)
+      score = lineup ? method(:lineup_total) : method(:total)
       by_team = strategies.to_h do |strategy|
-        [strategy, team_ids.to_h { |id| [id, total(run(team_ids.to_h { [it, opponents] }.merge(id => strategy)).fetch(id, []), healthy: healthy)] }]
+        [strategy, team_ids.to_h { |id| [id, score.call(run(team_ids.to_h { [it, opponents] }.merge(id => strategy)).fetch(id, []), healthy: healthy)] }]
       end
       {totals: by_team.transform_values { it.values.sum }, by_team: by_team}
     end
@@ -271,6 +302,27 @@ module DraftTools
           highest_drafted(taken, roster)
       when :highest_drafted then highest_drafted(taken, roster)
       end
+    end
+
+    # Finds a place in the lineup for a player, moving those already placed if that makes room.
+    def place(choice, places, holder, seen)
+      places.each_index do |i|
+        next if seen[i] || !fits_slot?(choice.player_id, places[i])
+
+        seen[i] = true
+        if holder[i].nil? || place(holder[i], places, holder, seen)
+          holder[i] = choice
+          return true
+        end
+      end
+      false
+    end
+
+    # Whether a player can fill a lineup slot: a position he plays, or a flex slot that takes one of his
+    # positions (ESPN also lists the flex slots a skater fits in his eligibility).
+    def fits_slot?(id, slot)
+      slots = Array(@eligibility[id])
+      slots.include?(slot) || (@flex.key?(slot) && (@flex.fetch(slot) & slots).any?)
     end
 
     # The positions a player counts toward, from his eligible slots: ESPN also lists the bench, injured

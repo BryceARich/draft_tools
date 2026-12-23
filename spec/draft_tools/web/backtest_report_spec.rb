@@ -34,4 +34,13 @@ RSpec.describe DraftTools::Web::BacktestReport do
       eligibility: {1 => %w[C], 2 => %w[C], 5 => %w[C]}, points: {1 => 1, 2 => 2, 5 => 3}, starting_slots: {"C" => 1}, flex: {})
     expect(backtest.draft_positions).to eq(2 => 1, 1 => 2, 3 => 3)
   end
+
+  it "shows the best lineup for football, where weekly lineups make players collide" do
+    expect(described_class.new(backtest, names: {}, teams: {}, game: :football).lineup?).to be(true)
+  end
+
+  it "leaves the best lineup off for hockey, where nightly lineups rarely collide" do
+    expect(described_class.new(backtest, names: {}, teams: {}, game: :hockey).lineup?).to be(false)
+    expect(described_class.new(backtest, names: {}, teams: {}).lineup?).to be(false)
+  end
 end

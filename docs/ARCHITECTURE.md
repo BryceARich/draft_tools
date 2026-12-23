@@ -44,8 +44,10 @@ flowchart LR
 - **The live draft board** (`/leagues/:game/:league_id/draft-board`, C2-06, [ADR 0007](adr/0007-live-draft-board.md))
   runs a draft from a saved snapshot, with the network off. `DraftSnapshot` (`lib/draft_tools/draft_snapshot.rb`)
   is plain data (the board, slots, teams); it refuses to save inside a git working tree. `LiveDraft` is the
-  pure draft logic (who is on the clock, picks, undo, the best left). `Web::ReviewSource#snapshot` builds a
+  pure draft logic (who is on the clock, picks, undo, the best left, `by_position` for the board's
+  one-column-per-position view, with the single list as a toggle). `Web::ReviewSource#snapshot` builds a
   snapshot from ESPN (`bin/snapshot`), `Web::SnapshotStore` keeps snapshots and each draft's progress outside
   the repo, and `Web::DraftSessions` holds the drafts in memory (changes one at a time, saved atomically after
-  every pick). The board always shows the current season's draft. `bin/server --offline` lists only leagues
-  with a current-season snapshot.
+  every pick; its `refresh` rebuilds the snapshot on a background thread, reading past the gem's cache,
+  and replays the picks onto it). The board always shows the current season's draft.
+  `bin/server --offline` lists only leagues with a current-season snapshot.

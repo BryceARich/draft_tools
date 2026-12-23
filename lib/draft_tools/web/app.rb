@@ -16,7 +16,8 @@ module DraftTools
     #   last completed season.
     # - +/leagues/:game/:league_id/draft-board+ is the live draft board (ADR 0007): mark picks, see the best
     #   left overall and for the slots your team needs, run a mock draft. Its +POST+ routes are +pick+,
-    #   +undo+, +auto+, +team+ and +reset+. It works from a saved snapshot, with the network off.
+    #   +undo+, +auto+, +team+, +reset+ and +refresh+ (rebuilds the snapshot from ESPN in the background, ADR 0007).
+    #   It works from a saved snapshot, with the network off.
     # - +?season=+ on any of them picks an ESPN season ID instead of the current one ({Season.current}).
     #
     # ESPN errors render as pages that never show a cookie, an error message or a stack trace.
@@ -102,6 +103,7 @@ module DraftTools
               r.post("auto") { draft_board_act(game, league, :auto) }
               r.post("team") { draft_board_act(game, league, :team) }
               r.post("reset") { draft_board_act(game, league, :reset) }
+              r.post("refresh") { draft_board_act(game, league, :refresh) }
             end
           end
 
@@ -246,7 +248,26 @@ module DraftTools
         session = board_session(game, league, season)
         query = request.params["q"].to_s.strip
         view "draft_board", locals: {game: game, league: league, season: season, session: session, query: query,
+                                     refresh: refresh_mode, view: board_view,
                                      error: request.params["error"] || session&.notice}
+      end
+
+      # +:hidden+ offline, +:disabled+ in the demo, otherwise +:enabled+: the Refresh data button.
+      def refresh_mode
+        sessions = opts[:sessions]
+        return :hidden if sessions.offline?
+
+        sessions.demo? ? :disabled : :enabled
+      end
+
+      # +"list"+ for the single best-available table, otherwise the per-position columns (#73).
+      def board_view
+        (request.params["view"] == "list") ? "list" : "columns"
+      end
+
+      # The view and search to carry through a pick, so the user stays where they were.
+      def board_view_params
+        {"view" => ((board_view == "list") ? "list" : nil), "q" => request.params["q"].to_s.strip.then { it.empty? ? nil : it }}.compact
       end
 
       # The live board only ever shows the current season's draft: the season picker is for browsing past
@@ -276,13 +297,15 @@ module DraftTools
           when :pick then sessions.pick(session, Integer(params["player_id"]))
           when :undo then sessions.undo(session)
           when :reset then sessions.reset(session)
+          when :refresh then sessions.refresh(session, game, league, board_season(game))
           when :team then sessions.choose_team(session, Integer(params["team_id"]))
           when :auto then sessions.auto(session, params.fetch("strategy", "best_overall").to_s.to_sym)
           end
         rescue ArgumentError, TypeError => e
-          return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form("error" => e.message)}", 303)
+          return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form(board_view_params.merge("error" => e.message))}", 303)
         end
-        request.redirect(draft_board_path(game, league), 303)
+        extra = URI.encode_www_form(board_view_params)
+        request.redirect(draft_board_path(game, league) + (extra.empty? ? "" : "?#{extra}"), 303)
       end
 
       # A POST from another site's page: browsers say so in Sec-Fetch-Site, and always send Origin on one.

@@ -18,10 +18,15 @@ module DraftTools
         highest_drafted: "Earliest drafted in the real draft"
       }.freeze
 
+      # @return [Backtest] the replay this report is about, for callers that run their own strategies
+      attr_reader :backtest
+
       # @param backtest [Backtest]
       # @param names [Hash{Integer => String}] ESPN player ID => name
       # @param teams [Hash{Integer => String}] team ID => name
-      def initialize(backtest, names:, teams:)
+      # @param game [Symbol] +:hockey+ or +:football+; the best lineup is shown for football only (ADR 0051)
+      def initialize(backtest, names:, teams:, game: :hockey)
+        @game = game
         @backtest = backtest
         @names = names
         @teams = teams
@@ -36,6 +41,21 @@ module DraftTools
       #   our board, so both strategies are scored in the same room (ADR 0051)
       def same_room_summary
         @same_room_summary ||= @backtest.league_summary(%i[real ours], opponents: :ours)
+      end
+
+      # Football lineups are set weekly, so players collide for the same slots and the best lineup is the
+      # measure that matters. Hockey lineups are set nightly and nearly every rostered player who plays can
+      # start, so the pick total is the measure there and the lineup is left off the page (ADR 0051).
+      #
+      # @return [Boolean] whether the page shows the best lineup beside the pick total
+      def lineup?
+        @game == :football
+      end
+
+      # @return [Hash] as {#summary}, scoring each team's best lineup ({Backtest#lineup_total}) instead
+      #   of its pick total, so a bench player counts only as much as he would have played
+      def lineup_summary
+        @lineup_summary ||= @backtest.league_summary(STRATEGIES.keys, lineup: true)
       end
 
       # @return [Hash] as {#summary}, leaving out players who missed time (under 80% of a full season)

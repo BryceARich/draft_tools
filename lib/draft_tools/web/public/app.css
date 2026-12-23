@@ -44,5 +44,14 @@ code { background: #eef0f4; padding: 0 0.25rem; border-radius: 3px; }
 .board .controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 1rem; }
 .board form.inline { display: inline-flex; gap: 0.4rem; align-items: center; margin: 0; }
 .board-grid { display: grid; grid-template-columns: 3fr 2fr; gap: 1.5rem; align-items: start; }
+.board .view-toggle a { margin-right: 0.75rem; }
+.board .view-toggle a[aria-current="page"] { font-weight: 600; color: var(--ink); text-decoration: none; }
+.pos-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem; }
+.pos-col { border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.6rem; background: #fff; }
+.pos-col h3 { margin: 0 0 0.3rem; font-size: 1rem; }
+.pos-col ol { list-style: none; margin: 0; padding: 0; }
+.pos-col li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; padding: 0.25rem 0; border-top: 1px solid var(--line); }
+.pos-col .pname { flex: 1 1 6rem; }
+.pos-col.filled { opacity: 0.5; }
 .board .recent li.mine { font-weight: 600; }
 @media (max-width: 700px) { .board-grid { grid-template-columns: 1fr; } }

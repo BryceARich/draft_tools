@@ -32,6 +32,7 @@ cookies. For your own leagues, set the ESPN cookies in that shell first (step 1 
 | Start sessions for them (Claude desktop app) | `/spawn_unblocked [max] [--dry-run]` |
 | Check changelog fragments (CI) / print what they'd compile to | `script/changelog check` / `script/changelog preview` |
 | Check ADR files (CI) | `script/adr-index check` |
+| Re-run ADR 0051's matched late-round test on your own leagues (ESPN cookies; output outside the repo) | `OUT=DIR ROOM=real\|same script/late_gap_matched.rb` |
 | Compile fragments into `CHANGELOG.md` and rewrite the ADR index (maintainer, on `main`) | `script/changelog compile C2`, then refresh `docs/RESUME.md` |
 
 ## Protecting `main` (maintainer, once)
@@ -48,6 +49,20 @@ gh api repos/BryceARich/draft_tools/rulesets --method POST --input .github/rules
 Claude sessions never import it. Repository admins can bypass it on their own PRs only (`bypass_mode:
 pull_request`), because GitHub does not allow approving your own PR. If a workflow job is renamed, update
 the `context` names in the file and re-import.
+
+## Getting back picks a refresh lost
+
+When the Refresh data button loses picks (a player is missing from ESPN's new pool), the board says so and
+copies the old files beside the saved ones, with `.replaced-<date>-<time>` added to their names. They sit in
+`$DRAFT_TOOLS_DIR` (default `~/.draft_tools`): `snapshots/<game>-<league>-<season>.json` and
+`progress/<game>-<league>-<season>.json`. To go back:
+
+1. Stop `bin/server`.
+2. In both folders, rename the newest `.replaced-` copy over the file without the suffix (`mv` the copy to
+   the plain name).
+3. Start `bin/server` again; the board opens on the old data with the old picks.
+
+Nothing deletes these copies.
 
 ## Where things live
 

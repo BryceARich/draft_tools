@@ -42,7 +42,7 @@ The maintainer approved testing the discount (2026-12-22). Built as `ValueBoard.
 | Half-size (-15) | 4764.0 | -31.8 | +36.3 | 4677.9 | +5.2 | +11.5 |
 | Full-size (-30) | 4793.6 | -9.8 | +76.8 | 4673.2 | +7.8 | -3.9 |
 
-**Not kept as a default.** The bar was a higher pick total in both periods. In the real room both sizes lose on 2022-24 and win on 2025-26, so the sign flips; in the same room the half-size improves both periods but by 0.2%. It is a wash at this sample size, as the 2% error improvement suggested. The option stays in the code, off, for combining (PR 70).
+**Not kept as a default.** The bar was a higher pick total in both periods. In the real room both sizes lose on 2022-24 and win on 2025-26, so the sign flips; in the same room the half-size improves both periods but by 0.2%. It is a wash at this sample size, as the 2% error improvement suggested. The option is not on `main`: it is kept in PR 70, a draft left open on purpose, off by default, for combining with other changes.
 
 ## Does the new team matter? (follow-up look, 2026-12-22)
 

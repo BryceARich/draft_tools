@@ -44,6 +44,17 @@ module DraftTools
         snapshot.save(snapshot_path(snapshot.game, snapshot.league_id, snapshot.season))
       end
 
+      # When a snapshot was last saved.
+      #
+      # @param game [Symbol]
+      # @param league_id [Integer]
+      # @param season [Integer]
+      # @return [Time, nil] the file's modified time, or +nil+ if none is saved
+      def modified_at(game, league_id, season)
+        path = snapshot_path(game, league_id, season)
+        File.mtime(path) if File.exist?(path)
+      end
+
       # @param game [Symbol]
       # @return [Array<DraftSnapshot>] every saved snapshot for the game, newest season first
       def list(game)
@@ -89,6 +100,29 @@ module DraftTools
         temp = "#{path}.tmp"
         File.write(temp, JSON.generate(picks: picks, my_team_id: my_team_id))
         File.rename(temp, path) # a crash mid-write leaves the old file whole, not half a new one
+      end
+
+      # Copies the saved snapshot and progress aside (never deleted), before a refresh replaces them and
+      # loses picks.
+      #
+      # @param game [Symbol]
+      # @param league_id [Integer]
+      # @param season [Integer]
+      # @return [String, nil] the stamp added to the copies' names (+.replaced-<time>+), or +nil+ if there was nothing to copy
+      def set_aside(game, league_id, season)
+        existing = [snapshot_path(game, league_id, season), progress_path(game, league_id, season)].select { File.exist?(it) }
+        return if existing.empty?
+
+        # Repeated refreshes of the same files (say, saving keeps failing) reuse the copy already made.
+        same = existing.map { |path| Dir.glob("#{path}.replaced-*").max_by { File.mtime(it) } }
+        if same.none?(&:nil?) && existing.zip(same).all? { |path, copy| FileUtils.identical?(path, copy) }
+          return same.first[/replaced-[^.]*\z/]
+        end
+
+        stamp = "replaced-#{Time.now.strftime("%Y%m%d-%H%M%S-%6N")}"
+        stamp = stamp.succ while existing.any? { File.exist?("#{it}.#{stamp}") } # never overwrite an earlier copy
+        existing.each { FileUtils.cp(it, "#{it}.#{stamp}") }
+        stamp
       end
 
       private
@@ -141,6 +175,11 @@ module DraftTools
       # @return [Boolean] false
       def demo?
         false
+      end
+
+      # @return [Boolean] true: there is no ESPN to read
+      def offline?
+        true
       end
     end
   end
