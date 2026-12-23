@@ -1,7 +1,7 @@
 # 0079. Use ESPN's draft order on the live board, refreshable, and shuffle it for mocks
 
 - **Status:** Proposed
-- **Date:** 2026-12-23
+- **Date:** 2026-12-22
 - **Issue:** #79
 
 ## Context

@@ -36,7 +36,7 @@
       </form>
       <form method="post" action="<%= draft_board_path(game, league, "undo") %>" class="inline"><%== keep_fields %><button<%= " disabled" if draft.picks.empty? %>>Undo last pick</button></form>
       <form method="post" action="<%= draft_board_path(game, league, "reset") %>" class="inline"><%== keep_fields %><button>Start over</button></form>
-      <form method="post" action="<%= draft_board_path(game, league, "randomize-order") %>" class="inline"><%== keep_fields %><button<%== ' disabled title="Start over first: a shuffle would move picks already made to other teams."' if draft.picks.any? %>>Randomize order</button></form>
+      <form method="post" action="<%= draft_board_path(game, league, "randomize-order") %>" class="inline"<%== %( onsubmit="return confirm('This replaces ESPN\\'s draft order with a random one, for a mock. Press Refresh order to get ESPN\\'s back. Continue?')") if snap.order_source == :espn %>><%== keep_fields %><button<%== ' disabled title="Start over first: a shuffle would move picks already made to other teams."' if draft.picks.any? %>>Randomize order</button></form>
       <% unless refresh == :hidden %>
         <form method="post" action="<%= draft_board_path(game, league, "refresh-order") %>" class="inline"><%== keep_fields %>
           <button<%== ' disabled title="Not available in demo mode: there is no ESPN to read."' if refresh == :disabled %>>Refresh order</button>

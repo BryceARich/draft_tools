@@ -254,7 +254,10 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
   let(:rosters_reader) { instance_double(read::Rosters) }
   let(:pool) { instance_double(read::PlayerPool) }
   let(:team) { Struct.new(:id, :owner_ids) }
-  let(:source) { described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" }) }
+  let(:source) do
+    described_class.new(client: ->(_game) { client }, pool: ->(_game) { pool }, swid: -> { "{bbb}" },
+      fresh_client: ->(_game) { client }, fresh_pool: ->(_game) { pool })
+  end
 
   # Invented league and players: two teams, one centre and one bench spot each, goals (stat 13) worth
   # 2 points. The players are the library's own model classes (so the fields are the ones ESPN reads
@@ -332,9 +335,21 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     expect(snapshot.order).to eq([1, 2])
   end
 
-  it "falls back to the team list when ESPN can't be asked for the order" do
-    allow(client).to receive(:league).and_raise(SportsIngest::SourceChangedError.new("changed", source: :espn))
-    expect(source.snapshot(:hockey, 55, season: 2026).order_source).to eq(:team_list)
+  it "falls back to the team list when ESPN can't be asked for the order, whatever the failure" do
+    [SportsIngest::SourceChangedError, SportsIngest::HTTPError, SportsIngest::AuthError].each do |error|
+      allow(client).to receive(:league).and_raise(error.new("failed", source: :espn))
+      expect(source.snapshot(:hockey, 55, season: 2026).order_source).to eq(:team_list)
+    end
+  end
+
+  it "reads the order past the cache even for an ordinary snapshot" do
+    cached = instance_double(read::Client)
+    allow(cached).to receive(:league).and_raise("the cached reader must not be used for the order")
+    allow(read::LeagueSettings).to receive(:new).with(client: cached).and_return(settings_reader)
+    allow(read::Rosters).to receive(:new).with(client: cached).and_return(rosters_reader)
+    source = described_class.new(client: ->(_game) { cached }, pool: ->(_game) { pool }, swid: -> { "{bbb}" },
+      fresh_client: ->(_game) { client }, fresh_pool: ->(_game) { pool })
+    expect(source.snapshot(:hockey, 55, season: 2026).order_source).to eq(:espn)
   end
 
   it "names players from the projection even when last season has no line for them" do

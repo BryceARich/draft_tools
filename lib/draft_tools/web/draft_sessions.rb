@@ -118,7 +118,12 @@ module DraftTools
         order = @reviews.draft_order(game, league[:league_id], season: season, team_ids: team_ids)
         raise ArgumentError, "ESPN has no draft order for this league yet, so the board keeps its current order." unless order
 
-        @lock.synchronize { apply_order(session, order.team_ids, :espn) }
+        @lock.synchronize do
+          # a data refresh may have swapped in a different team list while ESPN was being read
+          raise ArgumentError, "The league's teams changed while the order was read; try again." unless order.team_ids.sort == session.draft.snapshot.teams.map { it[:id] }.sort
+
+          apply_order(session, order.team_ids, :espn)
+        end
       rescue SportsIngest::Error => e
         raise ArgumentError, "Couldn't read the draft order. #{failure_reason(e)}"
       end
@@ -224,6 +229,10 @@ module DraftTools
         # A mock's randomized order survives a data refresh (ESPN's own order would replace it).
         if touch && old.order_source == :randomized && old.order.sort == snapshot.order.sort
           snapshot = snapshot.with_order(old.order, source: :randomized, at: Time.parse(old.order_at))
+        end
+        # An order read from ESPN isn't dropped by a refresh in which ESPN had none to give.
+        if touch && old.order_source == :espn && snapshot.order_source == :team_list && old.order.sort == snapshot.order.sort
+          snapshot = snapshot.with_order(old.order, source: :espn, at: Time.parse(old.order_at))
         end
         picks = session.draft.picks.map(&:player_id)
         draft = LiveDraft.new(snapshot)

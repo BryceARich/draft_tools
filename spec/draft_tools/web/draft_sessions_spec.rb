@@ -258,6 +258,22 @@ RSpec.describe DraftTools::Web::DraftSessions, "#refresh" do
       expect { sessions.randomize_order(session) }.to raise_error(ArgumentError, /Start over/)
     end
 
+    it "keeps an order read from ESPN through a data refresh in which ESPN had none" do
+      session
+      source.order = espn_order([2, 1])
+      sessions.refresh_order(session, :hockey, league, 2027)
+      source.queue = [snapshot([player(1, 95.0)])] # a team-list snapshot
+      sessions.refresh(session, :hockey, league, 2027).join
+      expect(session.draft.snapshot.order).to eq([2, 1])
+      expect(session.draft.snapshot.order_source).to eq(:espn)
+    end
+
+    it "refuses an order for teams the board no longer has" do
+      session
+      source.order = espn_order([7, 8])
+      expect { sessions.refresh_order(session, :hockey, league, 2027) }.to raise_error(ArgumentError, /teams changed/)
+    end
+
     it "keeps a mock's randomized order through a data refresh" do
       session
       sessions.randomize_order(session)
