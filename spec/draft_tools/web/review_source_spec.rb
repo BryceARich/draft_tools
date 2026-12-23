@@ -155,6 +155,7 @@ RSpec.describe DraftTools::Web::ReviewSource, "#backtest" do
     expect(first.points[:taken]).to eq(50.0) # player 2 scored 25 goals at 2 points
     expect(report.summary[:totals][:real]).to eq(50.0 + 90.0)
     expect(report.team(1)).to eq("One")
+    expect(report.backtest.options.fetch(:shape)).to eq([]) # hockey has no bench rule
     expect(report.name(3)).to eq("Invented 3")
   end
 
@@ -243,6 +244,7 @@ RSpec.describe DraftTools::Web::ReviewSource, "football" do
       expect(report.summary[:totals][:real]).to eq(300.0 + 40.0)
       expect(report.views.last.best_overall).to eq(4) # the QB left: most over an empty replacement slot
       expect(report.healthy_summary[:totals][:real]).to eq(300.0) # player 2 played 5 of 17
+      expect(report.backtest.options.fetch(:shape)).to eq([:skill_depth]) # the football bench rule (ADR 0101)
     end
   end
 end
