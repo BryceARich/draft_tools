@@ -626,7 +626,11 @@ RSpec.describe DraftTools::Web::App, "live draft board when the data is missing 
     expect(last_response.status).to eq(303)
     follow_redirect!
     expect(last_response.status).to eq(200)
-    expect(last_response.body).to include("could not be saved")
+    expect(last_response.body).to include("could not be saved", "nothing changed")
+    allow(store).to receive(:save_progress).and_raise(Errno::ENOSPC)
+    post "#{base}/reset"
+    follow_redirect!
+    expect(last_response.body).to include("The change was made, but it could not be saved")
   end
 
   it "does not list a league whose only snapshot is another season's, and answers its board with a not-found page" do

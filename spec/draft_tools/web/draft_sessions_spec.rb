@@ -275,6 +275,17 @@ RSpec.describe DraftTools::Web::DraftSessions, "#refresh" do
       expect(session.notice).to include("ESPN had no draft order this time", "kept the ESPN order")
     end
 
+    it "records a Refresh order that found nothing or failed, so an older board's banner stops saying it was never asked" do
+      session
+      source.order = nil
+      expect { sessions.refresh_order(session, :hockey, league, 2027) }.to raise_error(ArgumentError)
+      expect(session.draft.snapshot.order_read).to eq(:none)
+      source.order_error = SportsIngest::AuthError.new("no", source: :espn)
+      expect { sessions.refresh_order(session, :hockey, league, 2027) }.to raise_error(ArgumentError)
+      expect(session.draft.snapshot.order_read).to eq(:failed)
+      expect(session.draft.snapshot.order_source).to eq(:team_list)
+    end
+
     it "says a failed order read was a failed read, not 'no order'" do
       session
       source.queue = [read_snapshot(:failed)]

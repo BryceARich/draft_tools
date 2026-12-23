@@ -312,7 +312,11 @@ module DraftTools
           return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form(board_view_params.merge("error" => e.message))}", 303)
         rescue SystemCallError, IOError
           warn "draft_tools: #{action} could not save"
-          message = "That could not be saved to disk, so nothing changed."
+          message = if %i[refresh_order randomize_order restore_espn_order].include?(action)
+            "That could not be saved to disk, so nothing changed."
+          else
+            "The change was made, but it could not be saved to disk, so it will be lost if the server restarts."
+          end
           return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form(board_view_params.merge("error" => message))}", 303)
         end
         extra = URI.encode_www_form(board_view_params)

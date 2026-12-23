@@ -38,8 +38,9 @@ draft, so the board never trusts it silently.
   does not put the older order back; a refresh in which ESPN had none or couldn't be read keeps the earlier ESPN
   order and says the order was not refreshed.
 - A failed save (a full disk) shows a message on the board, and changes nothing.
-- A banner always says which order is in use and when it was read. For football it also says pick orders have not
-  been checked against a real league.
+- A banner always says which order is in use and when it was read. For football it also says: "For football, ESPN's order matched the real first round in the two league-seasons checked after their drafts; what it holds before the draw is unchecked."
+- A Refresh order that finds no order, or can't read it, is noted on the board too, so the banner doesn't keep
+  saying the order was never asked for.
 
 ## Alternatives considered
 
@@ -57,10 +58,11 @@ draft, so the board never trusts it silently.
 
 - On draft day: press Refresh order once ESPN has drawn the order, and the clock follows it. Checking it against
   the league's draft page is #100.
-- Checked after the fact: on both hockey leagues and two football league-seasons `pickOrder` matched the real
-  round one. **Not checked:** what it holds before the draw, for either game.
+- Checked after the fact: on both hockey leagues and on two football league-seasons `pickOrder` matched the real
+  round one. A third football league-season could not be read at all: ESPN answered HTTP 401 for it (the
+  account has no access to that league-season), which the board shows as "couldn't be read". **Not checked:**
+  what `pickOrder` holds before the draw, for either game.
 - A shuffle is a mock-only feature; it never talks to ESPN.
 - If ESPN's pre-draft `pickOrder` turns out to be a placeholder, the banner still reads "from ESPN"; #100 records
   what it holds and fixes the wording.
-- ESPN's pick order for football was read once and failed on one league-season (the reason isn't recorded here),
-  so the football order has less evidence than hockey's.
+- The football order has less evidence than hockey's (two league-seasons).

@@ -27,7 +27,7 @@
       <% elsif refresh == :enabled && snap.order_read == :unknown %>the league's team list, snaked. This board was saved before ESPN's order was read, so "on the clock" may be wrong until you press Refresh order.
       <% else %>the league's team list, snaked.
       <% end %>
-      <% if game == :football %>Football pick orders have not been checked against a real league.<% end %>
+      <% if game == :football %>For football, ESPN's order matched the real first round in the two league-seasons checked after their drafts; what it holds before the draw is unchecked.<% end %>
     </p>
     <div class="controls">
       <form method="post" action="<%= draft_board_path(game, league, "team") %>" class="inline"><%== keep_fields %>

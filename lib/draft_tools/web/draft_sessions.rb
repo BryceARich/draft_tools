@@ -117,7 +117,10 @@ module DraftTools
         team_ids = session.draft.snapshot.teams.map { it[:id] }
         asked = Time.now # the order is as of this moment, however long the answer takes
         order = @reviews.draft_order(game, league[:league_id], season: season, team_ids: team_ids)
-        raise ArgumentError, "ESPN has no draft order for this league yet, so the board keeps its current order." unless order
+        unless order
+          record_order_read(session, :none, asked)
+          raise ArgumentError, "ESPN has no draft order for this league yet, so the board keeps its current order."
+        end
 
         @lock.synchronize do
           # a data refresh may have swapped in a different team list while ESPN was being read
@@ -129,6 +132,7 @@ module DraftTools
           apply_order(session, order.team_ids, :espn, at: asked)
         end
       rescue SportsIngest::Error => e
+        record_order_read(session, :failed, asked)
         raise ArgumentError, "Couldn't read the draft order. #{failure_reason(e)}"
       end
 
@@ -291,6 +295,22 @@ module DraftTools
         snapshot = new.with_order_state(draft_order: active[0], order_source: active[1], order_at: active[2],
           espn_order: espn, order_read: read, order_read_at: read_at)
         [snapshot, order_note(old, new, keep_old, older, snapshot.order_source)]
+      end
+
+      # Notes that ESPN was asked for the order and gave none, or couldn't be read, so the banner says why the
+      # board is on the team list. The order and the picks don't change. Skipped if a newer read is held.
+      def record_order_read(session, status, asked)
+        @lock.synchronize do
+          snapshot = session.draft.snapshot
+          current = parse_time(snapshot.order_read_at)
+          return if current && current > asked
+
+          noted = snapshot.with_order_state(order_read: status, order_read_at: asked.utc.iso8601)
+          session.draft = LiveDraft.new(noted).tap { restore(it, session.draft.picks.map(&:player_id)) }
+          @store.save(noted) unless @demo
+        end
+      rescue SystemCallError, IOError
+        nil # the note is a courtesy; the refusal below still reaches the user
       end
 
       def parse_time(text)
