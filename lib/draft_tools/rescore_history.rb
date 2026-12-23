@@ -85,7 +85,9 @@ module DraftTools
     # @param lines [Array<SportsIngest::ESPN::Read::PlayerStats>]
     # @param nhl_lines [Hash{Array(Integer, Integer) => SportsIngest::NHL::SeasonTotal}, nil]
     #   NHL rows by +[ESPN player ID, season]+, from {#nhl_index}; hockey only
-    # @return [Array<Season>] in the order given
+    # @return [Array<Season>] in the order given. A player who can fill only one lineup slot, such as a
+    #   football D/ST, is scored with that slot's overrides; everyone else with the league-wide points
+    #   (ADR 0089 in +docs/adr/0089-single-slot-players-use-slot-scoring.md+)
     # @raise [ArgumentError] if a line is for a different game than the rules
     def rescore(lines, nhl_lines: nil)
       lines.map do |line|
@@ -97,7 +99,7 @@ module DraftTools
           values = values.merge(nhl_values(nhl))
           source = :nhl
         end
-        by_stat = score_abbrevs(values)
+        by_stat = score_abbrevs(values, slot: season_slot(line))
         points = by_stat.values.sum
         games = values["GP"]&.to_i
         Season.new(player_id: line.player_id, full_name: line.full_name, season: line.season,
@@ -148,6 +150,20 @@ module DraftTools
     end
 
     private
+
+    # Lineup slots that hold a player without scoring, so they don't count as a second slot.
+    NON_SCORING_SLOTS = %w[BE IR].freeze
+
+    # The slot whose scoring overrides apply to a line, or nil. That is the player's position when
+    # the rules override it and no other scoring slot takes the player (ADR 0089).
+    def season_slot(line)
+      return if rules.scoring_by_slot.empty? || line.default_position_id.nil? || line.eligible_slots.empty?
+
+      position = SportsIngest::ESPN::Read::Positions.name_for(line.game, line.default_position_id)
+      return unless rules.scoring_by_slot.key?(position)
+
+      (line.eligible_slots - NON_SCORING_SLOTS - [position]).empty? ? position : nil
+    end
 
     # ESPN stat IDs => abbreviations; IDs the library has no name for are dropped.
     def abbrev_values(stats)

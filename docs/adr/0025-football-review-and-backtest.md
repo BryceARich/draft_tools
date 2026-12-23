@@ -53,6 +53,8 @@ app shell routes both games to the same pages, and the league page links both.
 
 ## Findings on the maintainer's real leagues
 
+> **Note (2026-12-23):** these numbers predate [ADR 0089](0089-single-slot-players-use-slot-scoring.md), which adds D/ST points- and yards-allowed scoring to every D/ST total. They have not been re-run.
+
 Re-run on 2026-12-22 with the rules ADR 0051 added (position limits enforced, a displaced team takes our board's best player left), on 58 team-seasons (two 12-team and 10-team snake drafts, 2022-2025, aggregates only). Per team-season, points. "Lineup" is the best lineup from a team's picks under the league's starting slots (the position-count approximation; the exact one is PR 62), which matters for football because lineups are weekly and players collide for slots.
 
 | Rules | Our board: pick total | Our board: lineup | Best overall: pick total | Best overall: lineup |
