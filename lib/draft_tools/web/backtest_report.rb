@@ -93,8 +93,8 @@ module DraftTools
       def team_rows
         @team_rows ||= @backtest.draft_positions.sort_by(&:last).map do |id, position|
           {team_id: id, position: position,
-           real: summary[:by_team].fetch(:real).fetch(id), ours: summary[:by_team].fetch(:ours).fetch(id),
-           same_real: same_room_summary[:by_team].fetch(:real).fetch(id), same_ours: same_room_summary[:by_team].fetch(:ours).fetch(id)}
+           real: real_room[:by_team].fetch(:real).fetch(id), ours: real_room[:by_team].fetch(:ours).fetch(id),
+           same_real: same_room[:by_team].fetch(:real).fetch(id), same_ours: same_room[:by_team].fetch(:ours).fetch(id)}
         end
       end
 
@@ -105,13 +105,22 @@ module DraftTools
       # @param room [Symbol] +:real+ or +:same+
       # @return [Integer]
       def teams_beaten(room)
-        same = room == :same
-        by_team = if lineup?
-          (same ? same_room_lineup_summary : lineup_summary)[:by_team]
-        else
-          (same ? same_room_summary : summary)[:by_team]
-        end
+        by_team = ((room == :same) ? same_room : real_room)[:by_team]
         @backtest.team_ids.count { by_team.fetch(:ours).fetch(it).round(1) > by_team.fetch(:real).fetch(it).round(1) }
+      end
+
+      # The real-room summary on the measure the page judges by ({#beaten_measure}).
+      #
+      # @return [Hash]
+      def real_room
+        lineup? ? lineup_summary : summary
+      end
+
+      # The same-room summary on the measure the page judges by ({#beaten_measure}).
+      #
+      # @return [Hash]
+      def same_room
+        lineup? ? same_room_lineup_summary : same_room_summary
       end
 
       # @return [String] what {#teams_beaten} counts

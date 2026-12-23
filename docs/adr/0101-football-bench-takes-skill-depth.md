@@ -26,8 +26,12 @@ team (1616 to 1658; the real picks 1762), and the pick total fell from 2509 to a
 longer count. The standard error of 11 treats the 46 team-runs as independent; they come from a few drafts
 (four seasons of one league), so it is probably too small. Treat the effect as suggestive.
 
+**Not the app's settings.** The 1616 baseline is ADR 0025's "same kind" row; the app's backtest runs with
+`same_kind` off (ADR 0025's 1650 row). So +42 was measured with a setting the page doesn't use.
+
 **Not measured.** The same room (every team using our board) and per-period (2022-24 against 2025-26)
-results that ADR 0051 item 7 asks for. Until they're run, this ADR stays Proposed.
+results that ADR 0051 item 7 asks for. Until they're run, this ADR stays Proposed. They are filed as a proposed ticket, [C2-63]; the rule is on by
+default for football in the meantime (the maintainer can turn it off with `GAME_SHAPES`).
 
 ## Decision
 
@@ -68,8 +72,10 @@ leagues are in.
   enforced.
 - IDP positions (DL, LB, DB) are also ruled out past their starters. No known league of the maintainer's
   drafts IDP; if one does, add its positions to `SKILL_DEPTH`.
-- D/ST season points are scored without ESPN's slot overrides until C2-53 lands, which lowers every
-  lineup by about the same amount on both sides but changes the totals above.
+- D/ST season points are scored without ESPN's slot overrides until C2-53 lands. The investigation assumed
+  this lowers both sides' lineups about equally (about 85 points) and didn't test it; it changes the totals
+  above either way.
 - The live board's columns still list every position; this rule shapes the replayed strategy only.
-- Evidence is one league; re-check when a second league's history is readable, and run the same-room and
-  per-period checks.
+- Evidence is one league's 46 team-runs; ADR 0025's 58 team-seasons span two leagues, but the investigation
+  could read only one's settings. Re-run it on both with the app's settings, plus the same-room and
+  per-period checks ([C2-63]).
