@@ -82,10 +82,11 @@
       <section>
         <% if mine %>
           <h2>Best for <%= names.fetch(mine) %>'s open slots</h2>
+          <p class="empty">Value is projected points above a replacement-level player at the position.</p>
           <% needs = draft.best_for_open_slots(mine) %>
           <% if needs.empty? %><p class="empty">Every starting slot is filled.</p><% end %>
           <% needs.each do |slot, players| %>
-            <p><span class="tag"><%= slot %></span> <%= players.map { "#{it.name} (#{format("%.0f", it.value)})" }.join(", ") %></p>
+            <p><span class="tag"><%= slot %></span> <%= players.map { "#{it.name} (#{format("%+.0f", it.value)} value)" }.join(", ") %></p>
           <% end %>
           <h2>Roster</h2>
           <% roster = draft.roster(mine) %>
