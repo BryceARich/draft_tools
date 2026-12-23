@@ -144,4 +144,16 @@ RSpec.describe DraftTools::RescoreHistory, "with slot overrides" do
     dst = line(position: 16, slots: ["D/ST"], stats: {ids[:sack].to_s => 40, ids[:shutout].to_s => 3})
     expect(described_class.new(plain).rescore([dst]).first.points).to eq(40.0)
   end
+
+  it "scores a projected D/ST line, whose bucket counts are fractional expectations, the same way" do
+    projected = line(position: 16, slots: ["D/ST", "BE"], stats: {"99" => 38.5, "89" => 0.1, "91" => 1.85})
+    rules = DraftTools::ScoringRules.new(game: :football, scoring: {"SK" => 1.0},
+      scoring_by_slot: {"D/ST" => {"SK" => 1.0, "PA0" => 5.0, "PA7" => 3.0}})
+    expect(described_class.new(rules).rescore([projected]).first.points).to be_within(1e-9).of(38.5 + 0.5 + 5.55)
+  end
+
+  it "does not fail on a line with no position ID" do
+    unknown = line(position: nil, slots: [], stats: {"99" => 4})
+    expect(described_class.new(rules).rescore([unknown]).first.points).to eq(4.0)
+  end
 end

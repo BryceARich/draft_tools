@@ -157,7 +157,7 @@ module DraftTools
     # The slot whose scoring overrides apply to a line, or nil. That is the player's position when
     # the rules override it and no other scoring slot takes the player (ADR 0089).
     def season_slot(line)
-      return if rules.scoring_by_slot.empty?
+      return if rules.scoring_by_slot.empty? || line.default_position_id.nil? || line.eligible_slots.empty?
 
       position = SportsIngest::ESPN::Read::Positions.name_for(line.game, line.default_position_id)
       return unless rules.scoring_by_slot.key?(position)

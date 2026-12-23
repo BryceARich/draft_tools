@@ -25,6 +25,14 @@ slot a point was scored in is unknown. It does not hold for a D/ST, which can on
 Everyone else keeps the league-wide points. This supersedes the bullet in ADR 0003 that said slot overrides
 are not applied to history; `score_stats(..., slot:)` is unchanged.
 
+## Projections carry the same stats
+
+Checked on 2026-12-23 against ESPN's player pool (no cookies needed), all 32 D/ST lines each: the 2024 actual
+season and the 2025 projection both carry the points-allowed bucket counts (stats 89-92, 94-95 and
+the yards-allowed buckets 127-136; a few buckets are absent from an actual line when it never happened).
+Projected values are fractional expectations (a D/ST's 0-points-allowed count is 0.095 games), so the same
+linear scoring gives an expected value and the projection and the history are on one scale.
+
 ## Alternatives considered
 
 - **Hard-code D/ST.** Smallest change, but a hockey goalie or a future override on another single-slot
@@ -39,4 +47,8 @@ are not applied to history; `score_stats(..., slot:)` is unchanged.
   included D/ST moves: the board, the review and the backtest. Numbers in
   [ADR 0025](0025-football-review-and-backtest.md) predate this fix and were not re-run (they need the
   maintainer's ESPN cookies).
-- A line with no eligible slots listed is treated as single-slot when its position is overridden.
+- Known gap: "can fill only one slot" ignores the league's roster. A QB's ESPN slot list can include `OP`
+  even in a league with no superflex, so a QB-slot override would be skipped. No league scores QBs by
+  slot today; `roster_slots` could narrow the list if one does.
+- A line with no position ID, or no eligible slots listed, is scored league-wide, since nothing says the player is single-slot.
+- Saved draft boards and snapshots keep their old D/ST values until the data is refreshed.
