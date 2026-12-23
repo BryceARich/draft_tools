@@ -415,6 +415,8 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
     get base
     expect(last_response.status).to eq(200)
     expect(last_response.body).to include("Live draft board", "Best available", "open slots", "Pick 1 of")
+    expect(last_response.body).to match(/\(\+\d+ value\)/)
+    expect(last_response.body).to include("Value is projected points above a replacement-level player")
   end
 
   it "shows a disabled Refresh data button with a note in the demo" do
