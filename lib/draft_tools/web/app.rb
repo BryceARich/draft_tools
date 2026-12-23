@@ -246,7 +246,18 @@ module DraftTools
         session = board_session(game, league, season)
         query = request.params["q"].to_s.strip
         view "draft_board", locals: {game: game, league: league, season: season, session: session, query: query,
+                                     view: board_view,
                                      error: request.params["error"] || session&.notice}
+      end
+
+      # +"list"+ for the single best-available table, otherwise the per-position columns (#73).
+      def board_view
+        (request.params["view"] == "list") ? "list" : "columns"
+      end
+
+      # The view and search to carry through a pick, so the user stays where they were.
+      def board_view_params
+        {"view" => ((board_view == "list") ? "list" : nil), "q" => request.params["q"].to_s.strip.then { it.empty? ? nil : it }}.compact
       end
 
       # The live board only ever shows the current season's draft: the season picker is for browsing past
@@ -280,9 +291,10 @@ module DraftTools
           when :auto then sessions.auto(session, params.fetch("strategy", "best_overall").to_s.to_sym)
           end
         rescue ArgumentError, TypeError => e
-          return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form("error" => e.message)}", 303)
+          return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form(board_view_params.merge("error" => e.message))}", 303)
         end
-        request.redirect(draft_board_path(game, league), 303)
+        extra = URI.encode_www_form(board_view_params)
+        request.redirect(draft_board_path(game, league) + (extra.empty? ? "" : "?#{extra}"), 303)
       end
 
       # A POST from another site's page: browsers say so in Sec-Fetch-Site, and always send Origin on one.

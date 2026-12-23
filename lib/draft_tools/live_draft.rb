@@ -25,6 +25,16 @@ module DraftTools
     #   @return [Integer]
     Pick = Struct.new(:overall_pick, :round, :team_id, :player_id, keyword_init: true)
 
+    # One position's column on the live board.
+    #
+    # @!attribute [r] slot
+    #   @return [String] the position, such as +"C"+
+    # @!attribute [r] players
+    #   @return [Array<DraftSnapshot::Player>] the best left at the position, best value first
+    # @!attribute [r] open
+    #   @return [Boolean] false when the team has no starting slot left that this position can fill
+    PositionColumn = Struct.new(:slot, :players, :open, keyword_init: true)
+
     # Strategies the other teams can use in a mock.
     OPPONENT_STRATEGIES = %i[best_overall ours].freeze
 
@@ -134,6 +144,27 @@ module DraftTools
     def best_for_open_slots(team_id, limit = 3)
       pool = available
       open_slots(team_id).to_h { |slot| [slot, pool.select { it.slots.include?(slot) }.first(limit)] }
+    end
+
+    # The players left, one column per position that has a starting slot, best take first. A flex
+    # player appears under each position he can fill, never under the flex slot itself (ADR 0007).
+    # Columns are ordered by their best player's value, so the order changes after every pick; a
+    # position with nobody left goes last.
+    #
+    # @param limit [Integer] players per column
+    # @param team_id [Integer, nil] when given, columns the team cannot use any more are marked not open
+    # @param name [String] when not empty, only players whose name contains it (any case)
+    # @return [Array<PositionColumn>]
+    def by_position(limit = 8, team_id: nil, name: "")
+      pool = available
+      pool = pool.select { it.name.downcase.include?(name.downcase) } unless name.empty?
+      needs = team_id && open_slots(team_id)
+      positions = snapshot.starting_slots.keys - snapshot.flex.keys
+      columns = positions.map do |slot|
+        open = needs.nil? || needs.any? { it == slot || snapshot.flex.fetch(it, []).include?(slot) }
+        PositionColumn.new(slot: slot, players: pool.select { it.slots.include?(slot) }.first(limit), open: open)
+      end
+      columns.each_with_index.sort_by { |col, i| [-(col.players.first&.value || -Float::INFINITY), i] }.map(&:first)
     end
 
     # Makes picks for every other team until +team_id+ is on the clock.

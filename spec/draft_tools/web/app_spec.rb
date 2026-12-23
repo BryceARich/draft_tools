@@ -415,6 +415,43 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
     get base
     expect(last_response.status).to eq(200)
     expect(last_response.body).to include("Live draft board", "Best available", "open slots", "Pick 1 of")
+    expect(last_response.body).to match(/\(\+\d+ value\)/)
+    expect(last_response.body).to include("Value is projected points above a replacement-level player")
+  end
+
+  it "shows a column per position by default and keeps the single list as a toggle" do
+    get base
+    expect(last_response.body).to include('class="pos-columns"', "By position", "One list", " pts</span>", " value</strong>", "replacement-level")
+    expect(last_response.body).not_to include('class="picks"')
+    get "#{base}?view=list"
+    expect(last_response.body).to include('class="picks"')
+    expect(last_response.body).not_to include('class="pos-columns"')
+  end
+
+  it "searches by name in the column view too" do
+    get base
+    name = last_response.body[/class="pname">([^<]+)</, 1]
+    get "#{base}?q=#{URI.encode_www_form_component(name)}"
+    expect(last_response.body).to include(name, "None left.")
+  end
+
+  it "carries the search and view through every button, in both views" do
+    get "#{base}?q=a"
+    forms = last_response.body.scan(%r{<form method="post"[^>]*>.*?</form>}m)
+    expect(forms).not_to be_empty
+    expect(forms).to all(include('name="q" value="a"'))
+    get "#{base}?view=list&q=a"
+    forms = last_response.body.scan(%r{<form method="post"[^>]*>.*?</form>}m)
+    expect(forms).to all(include('name="view" value="list"', 'name="q" value="a"'))
+  end
+
+  it "stays on the single list after a pick made from it" do
+    get "#{base}?view=list"
+    id = last_response.body[/name="player_id" value="(\d+)"/, 1]
+    post "#{base}/pick", "player_id" => id, "view" => "list"
+    expect(last_response.headers["Location"]).to end_with("?view=list")
+    post "#{base}/pick", "player_id" => "-5", "view" => "list"
+    expect(last_response.headers["Location"]).to include("view=list", "error=")
   end
 
   it "answers a pick with no player ID with a message, not an error page" do
