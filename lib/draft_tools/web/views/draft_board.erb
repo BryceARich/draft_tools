@@ -7,6 +7,14 @@
   <% else %>
     <% keep = [("view" if view == "list"), ("q" if !query.empty?)].compact
        keep_fields = keep.map { |k| %(<input type="hidden" name="#{k}" value="#{Rack::Utils.escape_html(k == "q" ? query : "list")}">) }.join %>
+    <% tiers = DraftTools::TierView.new(session.draft, team_id: session.my_team_id) %>
+    <% tier_attrs = lambda do |position, player|
+         stand = position && tiers.for(position, player.player_id)
+         next "" unless stand
+         cls = "tier-#{stand.tier.odd? ? "a" : "b"}#{" tier-edge" if stand.edge}"
+         title = stand.edge ? %( title="Last of tier #{stand.tier} at #{Rack::Utils.escape_html(position)}: the next tier is #{format("%.0f", stand.drop)} value lower") : ""
+         %( class="#{cls}"#{title})
+       end %>
     <% draft = session.draft; snap = draft.snapshot; names = snap.teams.to_h { [it[:id], it[:name]] }; mine = session.my_team_id %>
     <% if error %><p class="error" role="alert"><%= error %></p><% end %>
     <div class="clock">
@@ -75,9 +83,11 @@
               <div class="pos-col<%= " filled" if dim && !col.open %>">
                 <h3><%= col.slot %><% if dim && !col.open %> <span class="tag" title="Your starting slots for this position look full. A player who fits two positions may still be movable.">no open slot</span><% end %></h3>
                 <% if col.players.empty? %><p class="empty">None left.</p><% end %>
+                <% wait = tiers.waiting[col.slot] %>
+                <% if wait && !draft.done? && (col.open || !dim) %><p class="waiting" title="The best <%= col.slot %> is worth <%= format("%+.0f", wait.best) %> value; about <%= format("%+.0f", wait.expected) %> is expected to be left at your next turn, after <%= wait.picks %> more picks."><%= draft.on_the_clock == session.my_team_id ? "Passing this pick, then" : "Waiting" %> <%= wait.picks %> <%= wait.picks == 1 ? "pick" : "picks" %> costs about <strong><%= format("%.0f", wait.cost) %></strong> value here</p><% end %>
                 <ol>
                   <% col.players.each do |player| %>
-                    <li>
+                    <li<%== tier_attrs.call(col.slot, player) %>>
                       <span class="pname"><%= player.name %></span>
                       <span class="num"><span title="Projected fantasy points for the season"><%= format("%.0f", player.projected_points) %> pts</span> · <strong title="Value: points above a replacement-level player at the position"><%= format("%+.0f", player.value) %> value</strong></span>
                       <% unless draft.done? %><form method="post" action="<%= draft_board_path(game, league, "pick") %>" class="inline"><%== keep_fields %><input type="hidden" name="player_id" value="<%= player.player_id %>"><button>Take</button></form><% end %>
@@ -96,7 +106,7 @@
           <thead><tr><th scope="col">Player</th><th scope="col">Slots</th><th scope="col" class="num">Proj</th><th scope="col" class="num">Value</th><th scope="col"></th></tr></thead>
           <tbody>
             <% pool.first(25).each do |player| %>
-              <tr>
+              <tr<%== tier_attrs.call(tiers.position_of(player), player) %>>
                 <td><%= player.name %></td>
                 <td><% (player.slots & (snap.starting_slots.keys)).each do |slot| %><span class="tag"><%= slot %></span><% end %></td>
                 <td class="num"><%= format("%.0f", player.projected_points) %></td>
@@ -115,7 +125,7 @@
           <% needs = draft.best_for_open_slots(mine) %>
           <% if needs.empty? %><p class="empty">Every starting slot is filled.</p><% end %>
           <% needs.each do |slot, players| %>
-            <p><span class="tag"><%= slot %></span> <%= players.map { "#{it.name} (#{format("%+.0f", it.value)} value)" }.join(", ") %></p>
+            <p><span class="tag"><%= slot %></span> <%== players.map { |it| "<span#{tier_attrs.call(slot, it)}>#{Rack::Utils.escape_html(it.name)} (#{format("%+.0f", it.value)} value)</span>" }.join(", ") %></p>
           <% end %>
           <h2>Roster</h2>
           <% roster = draft.roster(mine) %>

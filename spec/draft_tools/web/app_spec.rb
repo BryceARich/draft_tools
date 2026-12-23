@@ -474,6 +474,17 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
     expect(last_response.headers["Location"]).to include("view=list", "error=")
   end
 
+  it "shades tiers in the lists, marks the drop-off, and says what waiting costs" do
+    get base
+    body = last_response.body
+    expect(body).to match(/<li class="tier-[ab]/)
+    expect(body).to include("tier-edge", "Last of tier 1 at")
+    expect(body).to match(/the next tier is \d+ value lower/)
+    expect(body).to match(/Waiting \d+ picks costs about/)
+    get "#{base}?view=list"
+    expect(last_response.body).to match(/<tr class="tier-[ab]/)
+  end
+
   it "answers a pick with no player ID with a message, not an error page" do
     post "#{base}/pick"
     expect(last_response.status).to eq(303)

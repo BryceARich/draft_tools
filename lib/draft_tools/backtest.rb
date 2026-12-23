@@ -35,8 +35,8 @@ module DraftTools
     RANKINGS = %i[value tiers].freeze
 
     # How much of a position's recent share of picks, against its share of open roster demand, counts in the
-    # expected takes of the +:tiers+ ranking. A placeholder the backtest tunes.
-    RECENT_WEIGHT = 0.5
+    # expected takes of the +:tiers+ ranking ({CostOfWaiting::RECENT_WEIGHT}).
+    RECENT_WEIGHT = CostOfWaiting::RECENT_WEIGHT
 
     # Drafting-shape rules for +:ours+ (ADR 0051 items 3 and 4): +:goalies_first+ fills the open goalie
     # slots before anything else; +:no_depth_defense+ takes a defenseman past the starting defense slots
@@ -422,7 +422,7 @@ module DraftTools
 
       _, list = groups.max_by do |position, players|
         values = players.map(&:value).sort.reverse
-        [values.first - interpolate(values, steps * share.fetch(position, 0.0)), values.first] # ties go to value
+        [CostOfWaiting.cost(values, steps * share.fetch(position, 0.0)), values.first] # ties go to value
       end
       list.max_by(&:value).player_id
     end
@@ -437,34 +437,15 @@ module DraftTools
       later ? later.overall_pick - pick.overall_pick - 1 : 0
     end
 
-    # Each position's expected share of the next picks: its share of the last +teams+ picks blended with its
-    # share of the starting-slot demand still open league-wide (a flex slot's demand split among the positions
-    # it takes).
+    # Each position's expected share of the next picks ({CostOfWaiting.takes_share}).
     def takes_share(taken)
       teams = team_ids.size
-      recent = @order.last(teams).map { position_key(it) }.tally
-      taken_by = taken.keys.map { position_key(it) }.tally
-      demand = Hash.new(0.0)
-      @slots.each do |slot, count|
-        members = @flex.fetch(slot, [slot])
-        members.each { demand[it] += teams * count.to_f / members.size }
-      end
-      demand.each_key { demand[it] = [demand[it] - taken_by.fetch(it, 0), 0.0].max }
-      recent_total = recent.values.sum.to_f
-      demand_total = demand.values.sum
-      (demand.keys | recent.keys).to_h do |position|
-        r = recent_total.zero? ? 0.0 : recent.fetch(position, 0) / recent_total
-        d = demand_total.zero? ? 0.0 : demand[position] / demand_total
-        [position, RECENT_WEIGHT * r + (1 - RECENT_WEIGHT) * d]
-      end
+      CostOfWaiting.takes_share(recent: @order.last(teams).map { position_key(it) },
+        taken: taken.keys.map { position_key(it) }, slots: @slots, flex: @flex, teams: teams)
     end
 
-    # The value at fractional index +steps+ (0 is the best) in a best-first list; the last value past the end.
     def interpolate(values, steps)
-      low = steps.floor
-      return values.last if low >= values.size - 1
-
-      values[low] + (values[low + 1] - values[low]) * (steps - low)
+      CostOfWaiting.interpolate(values, steps)
     end
 
     # Players the drafting shape rules out for this pick, added to those already taken, or the goalie

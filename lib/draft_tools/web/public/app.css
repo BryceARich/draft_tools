@@ -55,3 +55,9 @@ code { background: #eef0f4; padding: 0 0.25rem; border-radius: 3px; }
 .pos-col.filled { opacity: 0.5; }
 .board .recent li.mine { font-weight: 600; }
 @media (max-width: 700px) { .board-grid { grid-template-columns: 1fr; } }
+.pos-col li.tier-a, .picks tr.tier-a, .board p span.tier-a { background: #eef4fc; }
+.pos-col li.tier-b, .picks tr.tier-b, .board p span.tier-b { background: #fff; }
+.pos-col li.tier-edge { border-bottom: 2px solid var(--accent); }
+.picks tr.tier-edge td { border-bottom: 2px solid var(--accent); }
+.board p span.tier-edge { border-bottom: 2px solid var(--accent); }
+.pos-col .waiting { margin: 0 0 0.3rem; font-size: 0.8rem; color: var(--muted); }

@@ -12,7 +12,9 @@ module DraftTools
   require_relative "draft_tools/season_games"
   require_relative "draft_tools/value_board"
   require_relative "draft_tools/draft_review"
+  require_relative "draft_tools/cost_of_waiting"
   require_relative "draft_tools/backtest"
   require_relative "draft_tools/draft_snapshot"
   require_relative "draft_tools/live_draft"
+  require_relative "draft_tools/tier_view"
 end
