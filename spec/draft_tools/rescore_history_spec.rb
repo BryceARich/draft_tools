@@ -156,4 +156,9 @@ RSpec.describe DraftTools::RescoreHistory, "with slot overrides" do
     unknown = line(position: nil, slots: [], stats: {"99" => 4})
     expect(described_class.new(rules).rescore([unknown]).first.points).to eq(4.0)
   end
+
+  it "scores a D/ST with no eligible slots listed league-wide, since nothing says it is single-slot" do
+    dst = line(position: 16, slots: [], stats: {ids[:sack].to_s => 40, ids[:shutout].to_s => 3})
+    expect(described_class.new(rules).rescore([dst]).first.points).to eq(40.0)
+  end
 end

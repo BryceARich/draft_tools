@@ -27,11 +27,13 @@ are not applied to history; `score_stats(..., slot:)` is unchanged.
 
 ## Projections carry the same stats
 
-Checked on 2026-12-23 against ESPN's player pool (no cookies needed), all 32 D/ST lines each: the 2024 actual
-season and the 2025 projection both carry the points-allowed bucket counts (stats 89-92, 94-95 and
-the yards-allowed buckets 127-136; a few buckets are absent from an actual line when it never happened).
-Projected values are fractional expectations (a D/ST's 0-points-allowed count is 0.095 games), so the same
-linear scoring gives an expected value and the projection and the history are on one scale.
+Checked on 2026-12-23 against ESPN's player pool (no cookies needed), all 32 D/ST lines each, for the 2024
+actual season and the 2025 projection. Both carry every points-allowed bucket (stats 89-92 and 121-125,
+including the penalty buckets 18+ points) and every yards-allowed bucket (128-136), and each team's buckets
+sum to 17, its games, in both. Exceptions are buckets that never happened: 46+ points (125) is on 6 actual
+lines, and the under-100-yards bucket (128) is on no projected line. Projected values are fractional
+expectations (a D/ST's 0-points-allowed count is 0.095 games), so the same linear scoring gives an expected
+value, with penalties as well as bonuses, and the projection and the history are on one scale.
 
 ## Alternatives considered
 
@@ -43,12 +45,12 @@ linear scoring gives an expected value and the projection and the history are on
 
 ## Consequences
 
-- D/ST totals rise wherever the league scores points or yards allowed, so every football number that
+- D/ST totals change wherever the league scores points or yards allowed, so every football number that
   included D/ST moves: the board, the review and the backtest. Numbers in
   [ADR 0025](0025-football-review-and-backtest.md) predate this fix and were not re-run (they need the
   maintainer's ESPN cookies).
 - Known gap: "can fill only one slot" ignores the league's roster. A QB's ESPN slot list can include `OP`
-  even in a league with no superflex, so a QB-slot override would be skipped. No league scores QBs by
-  slot today; `roster_slots` could narrow the list if one does.
+  even in a league with no superflex, so a QB-slot override would be skipped. I assume no league scores QBs by slot (the maintainer's two football leagues don't, as far as I saw;
+  not checked for every league); `roster_slots` could narrow the list if one does.
 - A line with no position ID, or no eligible slots listed, is scored league-wide, since nothing says the player is single-slot.
 - Saved draft boards and snapshots keep their old D/ST values until the data is refreshed.
