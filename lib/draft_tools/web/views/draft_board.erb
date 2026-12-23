@@ -29,7 +29,36 @@
       </form>
       <form method="post" action="<%= draft_board_path(game, league, "undo") %>" class="inline"><%== keep_fields %><button<%= " disabled" if draft.picks.empty? %>>Undo last pick</button></form>
       <form method="post" action="<%= draft_board_path(game, league, "reset") %>" class="inline"><%== keep_fields %><button>Start over</button></form>
+      <% unless refresh == :hidden %>
+        <form method="post" action="<%= draft_board_path(game, league, "refresh") %>" class="inline">
+          <%== keep_fields %>
+          <button<%= " disabled" if refresh == :disabled || session.refreshing %>>Refresh data</button>
+          <span class="empty refresh-status" role="status">
+            <% if refresh == :disabled %>Not available in demo mode: there is no ESPN to read.
+            <% elsif session.refreshing %>Refreshing…
+            <% elsif session.updated_at %>Updated <%= session.updated_at.strftime("%b %-d, %-l:%M %p") %>
+            <% end %>
+          </span>
+        </form>
+        <% if session.refreshing %><script>
+          // Reload to see the result, unless the page holds something unsent (a half-typed search, a changed
+          // menu): that would be lost. Stop after 5 minutes of waiting, counted across reloads.
+          (function poll() {
+            var started = Number(sessionStorage.getItem("refreshStarted") || Date.now());
+            sessionStorage.setItem("refreshStarted", started);
+            if (Date.now() - started > 300000) { return; }
+            setTimeout(function () {
+              var unsent = Array.prototype.some.call(document.querySelectorAll("input[name=q]"), function (i) { return i.value !== i.defaultValue; }) ||
+                Array.prototype.some.call(document.querySelectorAll("select"), function (s) {
+                  return Array.prototype.some.call(s.options, function (o) { return o.selected !== o.defaultSelected; });
+                });
+              if (unsent) { poll(); } else { location.reload(); }
+            }, 2000);
+          })();
+        </script><% else %><script>sessionStorage.removeItem("refreshStarted");</script><% end %>
+      <% end %>
     </div>
+    <% if session.refresh_error %><p class="error" role="alert"><%= session.refresh_error %></p><% end %>
     <div class="board-grid">
       <section>
         <h2>Best available</h2>

@@ -419,6 +419,14 @@ RSpec.describe DraftTools::Web::App, "live draft board" do
     expect(last_response.body).to include("Value is projected points above a replacement-level player")
   end
 
+  it "shows a disabled Refresh data button with a note in the demo" do
+    get base
+    expect(last_response.body).to include("Refresh data", "Not available in demo mode")
+    expect(last_response.body).to match(/<button disabled>Refresh data/)
+    post "#{base}/refresh"
+    expect(last_response.status).to eq(303)
+  end
+
   it "shows a column per position by default and keeps the single list as a toggle" do
     get base
     expect(last_response.body).to include('class="pos-columns"', "By position", "One list", " pts</span>", " value</strong>", "replacement-level")
@@ -631,5 +639,87 @@ RSpec.describe DraftTools::Web::SnapshotStore, "damaged files" do
     store.save(snap)
     expect(store.list(:hockey).map(&:league_id)).to eq([1001])
     expect(Dir.glob(File.join(dir, "snapshots", "*.tmp"))).to be_empty
+  end
+end
+
+RSpec.describe DraftTools::Web::App, "live draft board refresh button" do
+  include Rack::Test::Methods
+
+  # The demo's invented data behind a non-demo source, so the board has a real-looking snapshot to refresh.
+  let(:reviews) do
+    Class.new(DraftTools::Web::DemoReviewSource) do
+      def demo? = false
+
+      def snapshot(game, league_id, season:, league_name: nil, fresh: false)
+        super(game, league_id, season: season, league_name: league_name)
+      end
+    end.new
+  end
+  let(:dir) { Dir.mktmpdir }
+  let(:sessions) { DraftTools::Web::DraftSessions.new(store: DraftTools::Web::SnapshotStore.new(dir: dir), reviews: reviews) }
+  let(:source) { DraftTools::Web::DemoLeagueSource.new }
+  let(:app) { described_class.build(source: source, reviews: reviews, sessions: sessions, today: -> { Date.new(2026, 12, 20) }).freeze.app }
+  let(:league_id) { source.leagues(:hockey, season: 2027).first.fetch(:league_id) }
+  let(:base) { "/leagues/hockey/#{league_id}/draft-board" }
+  let(:session) { sessions.fetch(:hockey, {league_id: league_id, name: "L"}, 2027) }
+
+  def build_rack_test_session(_name)
+    Rack::Test::Session.new(app, "127.0.0.1")
+  end
+
+  before { allow(sessions).to receive(:warn) }
+  after { FileUtils.remove_entry(dir) }
+
+  it "offers an enabled button and the time of the saved snapshot" do
+    session
+    get base
+    expect(last_response.body).to include("Refresh data", "Updated ")
+    expect(last_response.body).not_to match(/<button disabled>Refresh data/)
+    expect(last_response.body).not_to include("Refreshing…")
+  end
+
+  it "shows Refreshing…, disables the button, and reloads itself while a refresh runs" do
+    session.refreshing = true
+    get base
+    expect(last_response.body).to include("Refreshing…", "location.reload", "refreshStarted", "defaultSelected")
+    expect(last_response.body).to match(/<button disabled>Refresh data/)
+  end
+
+  it "shows the failure and keeps the board usable" do
+    session.refresh_error = "Refresh failed, so the board still has the old data. ESPN couldn't be reached."
+    get base
+    expect(last_response.body).to include("Refresh failed", "Pick 1 of")
+  end
+
+  it "shows how many picks were lost after a refresh" do
+    session.notice = "1 saved pick no longer fit the board (the data was refreshed), so the draft restarts from pick 2."
+    get base
+    expect(last_response.body).to include("no longer fit the board")
+  end
+
+  it "says Updated when a refresh is done" do
+    sessions.refresh(session, :hockey, {league_id: league_id, name: "L"}, 2027).join
+    get base
+    expect(last_response.body).to include("Updated ")
+    expect(session.refresh_error).to be_nil
+  end
+
+  it "answers the button with a redirect at once, the work running on a thread" do
+    session
+    post "#{base}/refresh"
+    expect(last_response.status).to eq(303)
+    deadline = Time.now + 5
+    sleep 0.05 while session.refreshing && Time.now < deadline
+  end
+
+  it "hides the button offline" do
+    offline = DraftTools::Web::DraftSessions.new(store: DraftTools::Web::SnapshotStore.new(dir: dir), reviews: DraftTools::Web::OfflineReviews.new)
+    store = DraftTools::Web::SnapshotStore.new(dir: dir)
+    store.save(reviews.snapshot(:hockey, league_id, season: 2027))
+    app = described_class.build(source: source, reviews: DraftTools::Web::OfflineReviews.new, sessions: offline,
+      today: -> { Date.new(2026, 12, 20) }).freeze.app
+    response = Rack::MockRequest.new(app).get(base, "REMOTE_ADDR" => "127.0.0.1", "HTTP_HOST" => "127.0.0.1")
+    expect(response.body).to include("Live draft board")
+    expect(response.body).not_to include("Refresh data")
   end
 end

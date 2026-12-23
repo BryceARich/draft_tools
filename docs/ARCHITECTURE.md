@@ -48,5 +48,6 @@ flowchart LR
   one-column-per-position view, with the single list as a toggle). `Web::ReviewSource#snapshot` builds a
   snapshot from ESPN (`bin/snapshot`), `Web::SnapshotStore` keeps snapshots and each draft's progress outside
   the repo, and `Web::DraftSessions` holds the drafts in memory (changes one at a time, saved atomically after
-  every pick). The board always shows the current season's draft. `bin/server --offline` lists only leagues
-  with a current-season snapshot.
+  every pick; its `refresh` rebuilds the snapshot on a background thread, reading past the gem's cache,
+  and replays the picks onto it). The board always shows the current season's draft.
+  `bin/server --offline` lists only leagues with a current-season snapshot.
