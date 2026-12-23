@@ -36,4 +36,6 @@ worse *automatic* pick in hockey, so the board shows the information and leaves 
 ## Consequences
 
 - The tier cut is a guess (2x the median gap): if it looks wrong on real leagues, tune the factor in one place.
-- Cost of waiting is shown only with a team chosen and a later turn left.
+- Cost of waiting is shown only with a team chosen, a later turn left and an open slot at the position. When the
+  team is on the clock the line reads "Passing this pick, then N picks", measured to the turn after this one;
+  on the team's last pick there is none.

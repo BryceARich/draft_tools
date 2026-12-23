@@ -12,8 +12,8 @@
          stand = position && tiers.for(position, player.player_id)
          next "" unless stand
          cls = "tier-#{stand.tier.odd? ? "a" : "b"}#{" tier-edge" if stand.edge}"
-         title = stand.edge ? %( title="Last of tier #{stand.tier} at #{position}: the next tier is #{format("%.0f", stand.drop)} value lower") : ""
-         %( class="#{cls}"#{title.empty? ? "" : title + '"'})
+         title = stand.edge ? %( title="Last of tier #{stand.tier} at #{Rack::Utils.escape_html(position)}: the next tier is #{format("%.0f", stand.drop)} value lower") : ""
+         %( class="#{cls}"#{title})
        end %>
     <% draft = session.draft; snap = draft.snapshot; names = snap.teams.to_h { [it[:id], it[:name]] }; mine = session.my_team_id %>
     <% if error %><p class="error" role="alert"><%= error %></p><% end %>
@@ -84,7 +84,7 @@
                 <h3><%= col.slot %><% if dim && !col.open %> <span class="tag" title="Your starting slots for this position look full. A player who fits two positions may still be movable.">no open slot</span><% end %></h3>
                 <% if col.players.empty? %><p class="empty">None left.</p><% end %>
                 <% wait = tiers.waiting[col.slot] %>
-                <% if wait && !draft.done? %><p class="waiting" title="The best <%= col.slot %> is worth <%= format("%+.0f", wait.best) %> value; about <%= format("%+.0f", wait.expected) %> is expected to be left at your next turn, after <%= wait.picks %> more picks.">Waiting <%= wait.picks %> picks costs about <strong><%= format("%.0f", wait.cost) %></strong> value here</p><% end %>
+                <% if wait && !draft.done? && (col.open || !dim) %><p class="waiting" title="The best <%= col.slot %> is worth <%= format("%+.0f", wait.best) %> value; about <%= format("%+.0f", wait.expected) %> is expected to be left at your next turn, after <%= wait.picks %> more picks."><%= draft.on_the_clock == session.my_team_id ? "Passing this pick, then" : "Waiting" %> <%= wait.picks %> <%= wait.picks == 1 ? "pick" : "picks" %> costs about <strong><%= format("%.0f", wait.cost) %></strong> value here</p><% end %>
                 <ol>
                   <% col.players.each do |player| %>
                     <li<%== tier_attrs.call(col.slot, player) %>>
