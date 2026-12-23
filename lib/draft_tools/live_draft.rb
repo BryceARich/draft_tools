@@ -68,10 +68,17 @@ module DraftTools
     def on_the_clock
       return if done?
 
+      team_for_pick(picks.size)
+    end
+
+    # The team that makes a pick, counting from 0, in the snake.
+    #
+    # @param index [Integer] picks before it; 0 is the first pick
+    # @return [Integer] a team ID
+    def team_for_pick(index)
       order = snapshot.teams.map { it[:id] }
-      round = picks.size / order.size
-      order = order.reverse if round.odd?
-      order[picks.size % order.size]
+      round, spot = index.divmod(order.size)
+      round.odd? ? order.reverse[spot] : order[spot]
     end
 
     # @return [Integer] the round of the next pick, from 1
