@@ -80,7 +80,7 @@ module DraftTools
         backtest = Backtest.new(picks: picks, board: board, eligibility: players.to_h { [it[:player_id], [it[:position]]] },
           points: players.to_h { [it[:player_id], it[:points]] }, starting_slots: (game == :football) ? FOOTBALL_BACKTEST_SLOTS : BACKTEST_SLOTS, flex: {})
         BacktestReport.new(backtest, names: players.to_h { [it[:player_id], it[:name]] },
-          teams: data[:teams].to_h { [it[:id], it[:name]] })
+          teams: data[:teams].to_h { [it[:id], it[:name]] }, game: game)
       end
 
       # The invented league's snapshot, so the live draft board runs in demo mode: the same players,

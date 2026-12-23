@@ -382,6 +382,18 @@ RSpec.describe DraftTools::Web::App, "backtest page" do
       "Best for each open slot", "Talo Venrick")
   end
 
+  it "leaves the best lineup off a hockey backtest, which is judged on the pick total" do
+    get "/leagues/hockey/#{league_id}/backtest"
+    expect(last_response.body).not_to include("Best lineup")
+  end
+
+  it "shows the best lineup on a football demo backtest" do
+    football_id = source.leagues(:football, season: 2025).first.fetch(:league_id)
+    get "/leagues/football/#{football_id}/backtest?season=2025"
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include("Best lineup")
+  end
+
   it "shows the real picks and our board in the same room" do
     get "/leagues/hockey/#{league_id}/backtest"
     expect(last_response.body).to include("In the same room for both", "every other team drafting by our board")

@@ -236,6 +236,53 @@ RSpec.describe DraftTools::Backtest do
     end
   end
 
+  describe "best lineup" do
+    # Team 1 holds centres 1 and 2 and defence 4; the league starts one D and one flex F that takes a centre.
+    let(:lineup_picks) { [Pick.new(1, 1, 1), Pick.new(2, 1, 2), Pick.new(3, 1, 4), Pick.new(4, 2, 3)] }
+    let(:lineup_eligibility) { {1 => %w[C F], 2 => %w[C F], 3 => %w[C F], 4 => %w[D], 5 => %w[D], 6 => %w[D]} }
+    let(:lineup_bt) do
+      described_class.new(picks: lineup_picks, board: board, eligibility: lineup_eligibility, points: points,
+        starting_slots: {"D" => 1, "F" => 1}, flex: {"F" => %w[C]})
+    end
+
+    it "counts only the players who would start: the position slot, then the flex slot" do
+      run = lineup_bt.run(:real)
+      expect(lineup_bt.total(run.fetch(1))).to eq(730.0)
+      expect(lineup_bt.lineup_total(run.fetch(1))).to eq(450.0) # D 150 + the better centre 300
+    end
+
+    it "leaves keepers out" do
+      kept = [Pick.new(1, 1, 1, true), Pick.new(2, 1, 2), Pick.new(3, 1, 4), Pick.new(4, 2, 3)]
+      bt = described_class.new(picks: kept, board: board, eligibility: lineup_eligibility, points: points,
+        starting_slots: {"D" => 1, "F" => 1}, flex: {"F" => %w[C]})
+      expect(bt.lineup_total(bt.run(:real).fetch(1))).to eq(430.0) # D 150 + centre 280
+    end
+
+    it "gives a two-position player the slot that lets everyone play" do
+      e = {1 => %w[C LW], 2 => %w[C], 3 => %w[D]}
+      b = [Line.new(1, 50.0, 300.0), Line.new(2, 40.0, 200.0), Line.new(3, 10.0, 100.0)]
+      pks = [Pick.new(1, 1, 1), Pick.new(2, 1, 2), Pick.new(3, 1, 3)]
+      bt = described_class.new(picks: pks, board: b, eligibility: e, points: {1 => 300, 2 => 200, 3 => 100},
+        starting_slots: {"C" => 1, "LW" => 1, "D" => 1}, flex: {})
+      expect(bt.lineup_total(bt.run(:real).fetch(1))).to eq(600.0) # LW 300 + C 200 + D 100, not C 300 + nobody for LW
+    end
+
+    it "lets a utility slot take a defenseman and leaves out missed time with +healthy+" do
+      e = {1 => %w[C UTIL], 2 => %w[D UTIL], 3 => %w[D UTIL]}
+      b = [Line.new(1, 50.0, 300.0), Line.new(2, 40.0, 200.0), Line.new(3, 10.0, 150.0)]
+      pks = [Pick.new(1, 1, 1), Pick.new(2, 1, 2), Pick.new(3, 1, 3)]
+      bt = described_class.new(picks: pks, board: b, eligibility: e, points: {1 => 300, 2 => 200, 3 => 150},
+        starting_slots: {"D" => 1, "UTIL" => 1}, flex: {"UTIL" => %w[C D]}, games: {2 => 10}, season_games: 82)
+      expect(bt.lineup_total(bt.run(:real).fetch(1))).to eq(500.0) # D 200 + UTIL 300
+      expect(bt.lineup_total(bt.run(:real).fetch(1), healthy: true)).to eq(450.0) # player 2 missed time: D 150 + UTIL 300
+    end
+
+    it "is part of a league summary on request" do
+      summary = lineup_bt.league_summary(%i[real], lineup: true)
+      expect(summary[:by_team][:real][1]).to eq(450.0)
+    end
+  end
+
   it "rejects an unknown strategy" do
     expect { backtest.run(:magic) }.to raise_error(ArgumentError)
   end
