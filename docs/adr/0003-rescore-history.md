@@ -27,7 +27,8 @@ points, so last year's league rules can't leak into the totals.
 - Stat IDs the library can't name are left out of the total. Rules can't score them anyway, because
   `ScoringRules` raises on an unnamed scored ID.
 - Lines for a different game than the rules raise `ArgumentError`.
-- Slot overrides are not applied to history, since a season line has no lineup slot. `score_stats`
+- Slot overrides are not applied to history, since a season line has no lineup slot (superseded for
+  single-slot players by [ADR 0089](0089-single-slot-players-use-slot-scoring.md)). `score_stats`
   takes `slot:` for callers that know one.
 
 ## Alternatives considered

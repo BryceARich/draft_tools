@@ -111,3 +111,37 @@ RSpec.describe DraftTools::RescoreHistory, "with NHL stats" do
     expect { described_class.new(rules).from_pool(pool, nhl: double) }.to raise_error(ArgumentError, /player_map/)
   end
 end
+
+RSpec.describe DraftTools::RescoreHistory, "with slot overrides" do
+  let(:line_class) { SportsIngest::ESPN::Read::PlayerStats }
+  # Invented rules: sacks (stat 99) score 1 league-wide; for the D/ST slot, shutouts score 5 and sacks stay 1.
+  let(:rules) do
+    DraftTools::ScoringRules.new(game: :football, scoring: {"SK" => 1.0, "PY" => 0.04},
+      scoring_by_slot: {"D/ST" => {"SK" => 1.0, "PA0" => 5.0}})
+  end
+  # ESPN stat IDs: 99 = sacks, 89 = 0 points allowed.
+  let(:ids) { {sack: 99, shutout: 89} }
+
+  def line(position:, slots:, stats:)
+    line_class.new(player_id: 1, full_name: "Test", pro_team_id: 1, default_position_id: position, eligible_slots: slots,
+      game: :football, season: 2025, stats: stats)
+  end
+
+  it "scores a D/ST with the D/ST slot overrides" do
+    dst = line(position: 16, slots: ["D/ST", "BE", "IR"], stats: {ids[:sack].to_s => 40, ids[:shutout].to_s => 3})
+    season = described_class.new(rules).rescore([dst]).first
+    expect(season.points).to eq(55.0)
+    expect(season.by_stat).to eq("SK" => 40.0, "PA0" => 15.0)
+  end
+
+  it "leaves a player who can fill several slots on the league-wide points" do
+    flex = line(position: 2, slots: ["RB", "RB/WR", "FLEX", "BE"], stats: {ids[:sack].to_s => 40, ids[:shutout].to_s => 3})
+    expect(described_class.new(rules).rescore([flex]).first.points).to eq(40.0)
+  end
+
+  it "leaves lines alone when the rules have no overrides" do
+    plain = DraftTools::ScoringRules.new(game: :football, scoring: {"SK" => 1.0})
+    dst = line(position: 16, slots: ["D/ST"], stats: {ids[:sack].to_s => 40, ids[:shutout].to_s => 3})
+    expect(described_class.new(plain).rescore([dst]).first.points).to eq(40.0)
+  end
+end
