@@ -20,17 +20,26 @@ draft, so the board never trusts it silently.
 ## Decision
 
 - `DraftSnapshot` carries the round-one order (`draft_order`), where it came from (`order_source`: `:team_list`,
-  `:espn` or `:randomized`) and when (`order_at`). `LiveDraft` snakes from it. A snapshot without one uses the
-  team list's order, as before, and old saved snapshots still load.
+  `:espn` or `:randomized`) and when (`order_at`). It also keeps the last order ESPN gave (`espn_order`) and what
+  the last ask came to (`order_read`: `:ok`, `:none` when ESPN had no usable order, `:failed` when it couldn't be
+  read, `:unknown` for a snapshot saved before this existed) with its time (`order_read_at`). `LiveDraft` snakes
+  from the order in use. A snapshot without one uses the team list's order, as before, and old saved snapshots
+  still load.
 - `DraftOrder` reads `pickOrder` from ESPN's `mSettings` view, and accepts it only if it lists every team once.
-  `ReviewSource#snapshot` reads it with the snapshot (past the library's cache); if ESPN has none, or can't be
-  asked, the board says it is using the team list.
+  `ReviewSource#snapshot` reads it with the snapshot (past the library's cache). The banner says which of the four
+  cases applies, so "ESPN had none" is not shown for a read that failed or was never made.
 - **Refresh order** re-reads only the order, waits for ESPN's answer, saves the new snapshot and replays the
   picks made so far, in the same player order, onto the new order. The teams they belong to can change, and
-  the notice says so. It is hidden offline and disabled in the demo.
-- **Randomize order** shuffles the teams for a mock, only before the first pick (a shuffle under picks would
-  move them to other teams). A mock's shuffle survives a data refresh.
-- A banner always says which order is in use, and when it was read.
+  the notice says so; with picks made the button asks first. It is hidden offline and disabled in the demo.
+- **Randomize order** shuffles the teams for a mock, only before the first pick. ESPN's order stays saved beside
+  the shuffle, and **Use ESPN's order** brings it back with no network call, so it works offline too. A mock's
+  shuffle survives a data refresh. A shuffle over an ESPN order asks first.
+- **The newest read of ESPN's order wins.** A data refresh that began before a Refresh order and finished after it
+  does not put the older order back; a refresh in which ESPN had none or couldn't be read keeps the earlier ESPN
+  order and says the order was not refreshed.
+- A failed save (a full disk) shows a message on the board, and changes nothing.
+- A banner always says which order is in use and when it was read. For football it also says pick orders have not
+  been checked against a real league.
 
 ## Alternatives considered
 
@@ -39,13 +48,19 @@ draft, so the board never trusts it silently.
   settings list is the order ESPN itself draws.
 - **Report a pick made by a team out of turn, as the ticket suggested.** The board saves picks as player IDs,
   not as team and player, so it cannot tell which team made a real pick. Replaying by player and saying the
-  order changed is what it can do honestly; recording the team with each pick is a possible follow-up.
-- **Add the order to the `sports_ingest` models.** The right home, but it waits on a consumer request;
-  `DraftOrder` reads the gem's raw `league` payload for now and can switch over.
+  order changed is what it can do honestly; recording the team with each pick is #99.
+- **Add the order to the `sports_ingest` models.** The right home, but it waits on a consumer request, now filed
+  as BryceARich/sports_ingest#171. `DraftOrder` reads the gem's raw `league` payload until then.
+- **Keep the draft's start time and `orderType`.** Read at first, then dropped: nothing showed them.
 
 ## Consequences
 
-- On draft day: press Refresh order once ESPN has drawn the order, and the clock follows it.
+- On draft day: press Refresh order once ESPN has drawn the order, and the clock follows it. Checking it against
+  the league's draft page is #100.
+- Checked after the fact: on both hockey leagues and two football league-seasons `pickOrder` matched the real
+  round one. **Not checked:** what it holds before the draw, for either game.
 - A shuffle is a mock-only feature; it never talks to ESPN.
-- If ESPN's pre-draft `pickOrder` turns out to be a placeholder, the banner still reads "from ESPN", so check
-  it against the league's draft page. Record what it holds before a draft here once seen.
+- If ESPN's pre-draft `pickOrder` turns out to be a placeholder, the banner still reads "from ESPN"; #100 records
+  what it holds and fixes the wording.
+- ESPN's pick order for football was read once and failed on one league-season (the reason isn't recorded here),
+  so the football order has less evidence than hockey's.

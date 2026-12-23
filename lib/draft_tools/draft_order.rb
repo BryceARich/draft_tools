@@ -11,11 +11,7 @@ module DraftTools
   class DraftOrder
     # @!attribute [r] team_ids
     #   @return [Array<Integer>] round one, first pick first
-    # @!attribute [r] order_type
-    #   @return [String, nil] how ESPN says the order is set (for example +"RANDOM"+ or +"MANUAL"+)
-    # @!attribute [r] draft_date
-    #   @return [Integer, nil] when ESPN says the draft starts, in milliseconds since the epoch
-    Result = Struct.new(:team_ids, :order_type, :draft_date, keyword_init: true)
+    Result = Struct.new(:team_ids, keyword_init: true)
 
     # The view that carries the draft settings in a league payload.
     VIEW = "mSettings"
@@ -40,7 +36,7 @@ module DraftTools
       order = settings.is_a?(Hash) ? settings["pickOrder"] : nil
       return unless order.is_a?(Array) && order.all?(Integer) && order.sort == team_ids.sort
 
-      Result.new(team_ids: order, order_type: settings["orderType"], draft_date: settings["date"])
+      Result.new(team_ids: order)
     end
   end
 end

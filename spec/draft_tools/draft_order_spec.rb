@@ -10,8 +10,6 @@ RSpec.describe DraftTools::DraftOrder do
   it "reads the round-one order from the draft settings" do
     result = described_class.from_payload(payload([3, 1, 2]), team_ids: [1, 2, 3])
     expect(result.team_ids).to eq([3, 1, 2])
-    expect(result.order_type).to eq("RANDOM")
-    expect(result.draft_date).to eq(1_800_000_000_000)
   end
 
   it "has no order unless it lists every team once" do

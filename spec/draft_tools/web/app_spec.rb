@@ -610,6 +610,25 @@ RSpec.describe DraftTools::Web::App, "live draft board when the data is missing 
     expect(last_response.body).to include("Best available")
   end
 
+  it "can put ESPN's order back from a saved copy while offline, and a failed save is an error message, not a 500" do
+    snapshot = DraftTools::Web::DemoReviewSource.new.snapshot(:hockey, 1001, season: 2027, league_name: "Demo")
+    ids = snapshot.teams.map { it[:id] }
+    store.save(snapshot.with_order(ids.reverse, source: :espn).with_order(ids.rotate, source: :randomized))
+    get base
+    expect(last_response.body).to include("Use ESPN&#39;s order", "randomized for this mock").or include("Use ESPN's order")
+    expect(last_response.body).not_to include(">Refresh order<") # hidden offline, so the way back must not need it
+    post "#{base}/espn-order"
+    expect(last_response.status).to eq(303)
+    get base
+    expect(last_response.body).to include("from ESPN, read")
+    allow(store).to receive(:save).and_raise(Errno::ENOSPC)
+    post "#{base}/randomize-order"
+    expect(last_response.status).to eq(303)
+    follow_redirect!
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include("could not be saved")
+  end
+
   it "does not list a league whose only snapshot is another season's, and answers its board with a not-found page" do
     save_snapshot(2026)
     get "/"

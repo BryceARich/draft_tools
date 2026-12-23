@@ -211,7 +211,7 @@ RSpec.describe DraftTools::Web::DraftSessions, "#refresh" do
 
   describe "the draft order" do
     def espn_order(ids)
-      DraftTools::DraftOrder::Result.new(team_ids: ids, order_type: "RANDOM", draft_date: nil)
+      DraftTools::DraftOrder::Result.new(team_ids: ids)
     end
 
     it "applies the order ESPN has now, keeps the picks, and says the order changed" do
@@ -258,14 +258,105 @@ RSpec.describe DraftTools::Web::DraftSessions, "#refresh" do
       expect { sessions.randomize_order(session) }.to raise_error(ArgumentError, /Start over/)
     end
 
-    it "keeps an order read from ESPN through a data refresh in which ESPN had none" do
+    def read_snapshot(status, order: nil, at: Time.now)
+      stamp = at.utc.iso8601
+      snapshot([player(1, 95.0)]).with_order_state(draft_order: order, order_source: order ? :espn : :team_list, order_at: (stamp if order),
+        espn_order: order, order_read: status, order_read_at: stamp)
+    end
+
+    it "keeps an order read from ESPN through a data refresh in which ESPN had none, and says so" do
       session
       source.order = espn_order([2, 1])
       sessions.refresh_order(session, :hockey, league, 2027)
-      source.queue = [snapshot([player(1, 95.0)])] # a team-list snapshot
+      source.queue = [read_snapshot(:none)]
       sessions.refresh(session, :hockey, league, 2027).join
       expect(session.draft.snapshot.order).to eq([2, 1])
       expect(session.draft.snapshot.order_source).to eq(:espn)
+      expect(session.notice).to include("ESPN had no draft order this time", "kept the ESPN order")
+    end
+
+    it "says a failed order read was a failed read, not 'no order'" do
+      session
+      source.queue = [read_snapshot(:failed)]
+      sessions.refresh(session, :hockey, league, 2027).join
+      expect(session.notice).to include("couldn't be read from ESPN this time", "team list")
+      expect(session.notice).not_to include("had no draft order")
+    end
+
+    it "keeps the newer order when a data refresh that began earlier finishes after Refresh order" do
+      session
+      began = Time.now - 60
+      source.order = espn_order([2, 1])
+      sessions.refresh_order(session, :hockey, league, 2027) # read now
+      source.queue = [read_snapshot(:ok, order: [1, 2], at: began)] # the refresh read the order a minute ago
+      sessions.refresh(session, :hockey, league, 2027).join
+      expect(session.draft.snapshot.order).to eq([2, 1])
+    end
+
+    it "takes the order of a data refresh that read it after the one held" do
+      session
+      source.queue = [read_snapshot(:ok, order: [2, 1], at: Time.now + 60)]
+      sessions.refresh(session, :hockey, league, 2027).join
+      expect(session.draft.snapshot.order).to eq([2, 1])
+      expect(session.draft.snapshot.order_source).to eq(:espn)
+    end
+
+    it "keeps ESPN's order beside a shuffle and brings it back with no network call" do
+      session
+      source.order = espn_order([2, 1])
+      sessions.refresh_order(session, :hockey, league, 2027)
+      sessions.randomize_order(session)
+      expect(session.draft.snapshot.espn_order).to eq([2, 1])
+      source.order_error = SportsIngest::HTTPError.new("down", source: :espn) # nothing may ask ESPN now
+      sessions.restore_espn_order(session)
+      expect(session.draft.snapshot.order).to eq([2, 1])
+      expect(session.draft.snapshot.order_source).to eq(:espn)
+    end
+
+    it "has nothing to restore when ESPN never gave an order" do
+      session
+      expect { sessions.restore_espn_order(session) }.to raise_error(ArgumentError, /No ESPN order/)
+    end
+
+    it "says the shuffle stays in use when a refresh finds no ESPN order" do
+      session
+      sessions.randomize_order(session)
+      source.queue = [read_snapshot(:none)]
+      sessions.refresh(session, :hockey, league, 2027).join
+      expect(session.notice).to include("shuffle stays in use")
+      expect(session.notice).not_to include("team list")
+    end
+
+    it "keeps a newer order when a slower Refresh order finishes after a data refresh that read later" do
+      session
+      source.queue = [read_snapshot(:ok, order: [2, 1], at: Time.now + 60)]
+      sessions.refresh(session, :hockey, league, 2027).join
+      source.order = espn_order([1, 2])
+      expect { sessions.refresh_order(session, :hockey, league, 2027) }.to raise_error(ArgumentError, /newer order/)
+      expect(session.draft.snapshot.order).to eq([2, 1])
+    end
+
+    it "carries on when a saved snapshot's read time is missing" do
+      session
+      source.order = espn_order([2, 1])
+      sessions.refresh_order(session, :hockey, league, 2027)
+      session.draft = DraftTools::LiveDraft.new(session.draft.snapshot.with_order_state(order_read_at: nil))
+      source.queue = [read_snapshot(:failed)]
+      sessions.refresh(session, :hockey, league, 2027).join
+      expect(session.refresh_error).to be_nil
+      expect(session.draft.snapshot.order).to eq([2, 1])
+    end
+
+    it "keeps ESPN's order saved beside a shuffle across a data refresh" do
+      session
+      source.order = espn_order([2, 1])
+      sessions.refresh_order(session, :hockey, league, 2027)
+      sessions.randomize_order(session)
+      shuffled = session.draft.snapshot.order
+      source.queue = [read_snapshot(:none)]
+      sessions.refresh(session, :hockey, league, 2027).join
+      expect(session.draft.snapshot.order).to eq(shuffled)
+      expect(session.draft.snapshot.espn_order).to eq([2, 1])
     end
 
     it "refuses an order for teams the board no longer has" do

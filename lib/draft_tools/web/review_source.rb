@@ -139,13 +139,16 @@ module DraftTools
         names = (projected_lines + past.flatten).to_h { [it.player_id, it.full_name] }
         slots = settings.fetch(:roster_slots)
         team_ids = settings[:teams].map { it[:id] }
-        order = begin
-          draft_order(game, league_id, season: season, team_ids: team_ids)
+        asked = Time.now.utc.iso8601
+        order, read = begin
+          found = draft_order(game, league_id, season: season, team_ids: team_ids)
+          [found, (found ? :ok : :none)]
         rescue SportsIngest::Error
-          nil # an optional extra read: without it the board says it is using the team list
+          [nil, :failed] # an optional extra read: without it the board says it is using the team list
         end
         DraftSnapshot.new(game: game, season: season, league_id: league_id, league_name: league_name,
-          draft_order: order&.team_ids, order_source: (order ? :espn : :team_list), order_at: (Time.now.utc.iso8601 if order),
+          draft_order: order&.team_ids, order_source: (order ? :espn : :team_list), order_at: (asked if order),
+          espn_order: order&.team_ids, order_read: read, order_read_at: asked,
           teams: settings[:teams].map { {id: it[:id], name: it[:name]} },
           my_team_id: DraftReview.my_team_id(rosters, @swid.call), bench: slots.fetch(ValueBoard::BENCH, 0),
           starting_slots: value_board.starting_slots, flex: value_board.flex_slots,
@@ -166,8 +169,8 @@ module DraftTools
       # @raise [SportsIngest::Error] if ESPN can't be read (a timeout, rejected cookies)
       def draft_order(game, league_id, season:, team_ids:)
         DraftOrder.read(@fresh_client.call(game), league_id, season: season, team_ids: team_ids)
-      rescue SportsIngest::NotFound, SportsIngest::SourceChangedError
-        nil
+      rescue SportsIngest::NotFound
+        nil # ESPN has no settings to read for it
       end
 
       # @return [Boolean] false: this source reads the user's own leagues

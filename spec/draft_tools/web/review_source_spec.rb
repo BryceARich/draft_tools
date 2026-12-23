@@ -325,6 +325,7 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     expect(snapshot.draft_order).to eq([2, 1])
     expect(snapshot.order_source).to eq(:espn)
     expect(snapshot.order_at).not_to be_nil
+    expect([snapshot.order_read, snapshot.espn_order]).to eq([:ok, [2, 1]])
   end
 
   it "falls back to the team list when ESPN has no usable order" do
@@ -333,12 +334,14 @@ RSpec.describe DraftTools::Web::ReviewSource, "#snapshot" do
     expect(snapshot.draft_order).to be_nil
     expect(snapshot.order_source).to eq(:team_list)
     expect(snapshot.order).to eq([1, 2])
+    expect(snapshot.order_read).to eq(:none) # asked, and ESPN had none: not the same as a failed read
   end
 
   it "falls back to the team list when ESPN can't be asked for the order, whatever the failure" do
     [SportsIngest::SourceChangedError, SportsIngest::HTTPError, SportsIngest::AuthError].each do |error|
       allow(client).to receive(:league).and_raise(error.new("failed", source: :espn))
-      expect(source.snapshot(:hockey, 55, season: 2026).order_source).to eq(:team_list)
+      snapshot = source.snapshot(:hockey, 55, season: 2026)
+      expect([snapshot.order_source, snapshot.order_read]).to eq([:team_list, :failed])
     end
   end
 

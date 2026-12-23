@@ -45,6 +45,12 @@ RSpec.describe DraftTools::LiveDraft do
     expect { snapshot.with_order([1, 2], source: :espn) }.to raise_error(ArgumentError, /every team once/)
   end
 
+  it "drops a saved order that doesn't list the league's teams once each" do
+    data = JSON.parse(JSON.generate(snapshot.with_order([3, 1, 2], source: :espn).to_h), symbolize_names: true)
+    bad = DraftTools::DraftSnapshot.from_h(data.merge(draft_order: [1, 2, 9], espn_order: [1, 2]))
+    expect([bad.order, bad.order_source, bad.espn_order]).to eq([[1, 2, 3], :team_list, nil])
+  end
+
   it "removes taken players and lets a pick be taken back" do
     draft.pick(1)
     expect(draft.available.map(&:player_id)).not_to include(1)

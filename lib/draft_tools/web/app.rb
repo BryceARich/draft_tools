@@ -107,6 +107,7 @@ module DraftTools
               r.post("refresh") { draft_board_act(game, league, :refresh) }
               r.post("refresh-order") { draft_board_act(game, league, :refresh_order) }
               r.post("randomize-order") { draft_board_act(game, league, :randomize_order) }
+              r.post("espn-order") { draft_board_act(game, league, :restore_espn_order) }
             end
           end
 
@@ -303,11 +304,16 @@ module DraftTools
           when :refresh then sessions.refresh(session, game, league, board_season(game))
           when :refresh_order then sessions.refresh_order(session, game, league, board_season(game))
           when :randomize_order then sessions.randomize_order(session)
+          when :restore_espn_order then sessions.restore_espn_order(session)
           when :team then sessions.choose_team(session, Integer(params["team_id"]))
           when :auto then sessions.auto(session, params.fetch("strategy", "best_overall").to_s.to_sym)
           end
         rescue ArgumentError, TypeError => e
           return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form(board_view_params.merge("error" => e.message))}", 303)
+        rescue SystemCallError, IOError
+          warn "draft_tools: #{action} could not save"
+          message = "That could not be saved to disk, so nothing changed."
+          return request.redirect("#{draft_board_path(game, league)}?#{URI.encode_www_form(board_view_params.merge("error" => message))}", 303)
         end
         extra = URI.encode_www_form(board_view_params)
         request.redirect(draft_board_path(game, league) + (extra.empty? ? "" : "?#{extra}"), 303)
