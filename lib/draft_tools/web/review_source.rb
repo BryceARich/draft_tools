@@ -30,6 +30,7 @@ module DraftTools
       # @param client [#call] builds a +SportsIngest::ESPN::Read::Client+ for a game Symbol
       # @param pool [#call] builds a +SportsIngest::ESPN::Read::PlayerPool+ for a game Symbol
       # @param swid [#call] returns the configured SWID String, or +nil+
+      # @param board_options [Hash] extra {ValueBoard} options for the board, such as +availability:+ (hockey only)
       # @param fresh_client [#call] like +client+ but reading ESPN directly, past the gem's raw cache and
       #   its stale-on-error fallback; used for a refresh
       # @param fresh_pool [#call] like +pool+, over the +fresh_client+
@@ -39,7 +40,8 @@ module DraftTools
         fresh_client: ->(game) {
           SportsIngest::ESPN::Read::Client.new(game: game, http: SportsIngest::HTTP::Client.new(source: :espn))
         },
-        fresh_pool: nil)
+        fresh_pool: nil, board_options: {})
+        @board_options = board_options
         @client = client
         @pool = pool
         @swid = swid
@@ -162,9 +164,22 @@ module DraftTools
         blended = ProjectionBlend.new(rules).blend(projected: tool.rescore(projected_lines), history: history,
           season: start)
         eligibility = ValueBoard.eligibility(projected_lines, *past.reverse)
-        value_board = ValueBoard.new(settings, calibration: (ValueBoard::CALIBRATION if game == :hockey))
-        board = value_board.build(blended, eligibility: eligibility, history: history).rows
+        hockey = game == :hockey
+        value_board = ValueBoard.new(settings, calibration: (ValueBoard::CALIBRATION if hockey),
+          **(hockey ? @board_options : {}))
+        board = value_board.build(blended, eligibility: eligibility, history: history,
+          seen: (seen_players(past, game) if hockey)).rows
         [board, eligibility, value_board, projected_lines, past]
+      end
+
+      # IDs of players who played (at least one game) in the seasons the availability option looks at: the
+      # season before by default, or any of the past seasons with +seen_in: :history+. Empty if the season
+      # could not be read, and the option then does nothing.
+      def seen_players(past, game)
+        stat = GAMES_PLAYED_STAT.fetch(game)
+        scope = @board_options.dig(:availability, :seen_in)
+        lines = (scope == :history) ? past.flatten : Array(past.last)
+        lines.select { it.stats[stat].to_f.positive? }.to_set(&:player_id)
       end
 
       # A season's actual stat lines, by start year; none for a season ESPN doesn't keep.

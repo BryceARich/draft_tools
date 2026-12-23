@@ -112,6 +112,11 @@ module DraftTools
     #   @return [Integer]
     GoalieSeason = Struct.new(:player_id, :season, :teams, :games_played, keyword_init: true)
 
+    # The keys {#initialize}'s +availability:+ takes.
+    AVAILABILITY_KEYS = %i[unproven seen_in].freeze
+    # The seasons +availability:+'s +:seen_in+ may look at.
+    AVAILABILITY_SEEN_IN = %i[last_season history].freeze
+
     # A built board.
     #
     # @!attribute [r] rows
@@ -128,7 +133,9 @@ module DraftTools
     #     it isn't, check the pool first
     # @!attribute [r] inputs
     #   @return [Inputs] the seasons and projection the blended numbers came from
-    Result = Struct.new(:rows, :replacement, :taken, :unplaced, :exhausted, :inputs, keyword_init: true)
+    # @!attribute [r] unproven
+    #   @return [Array<Integer>] IDs of players whose points the +availability:+ option cut, empty without it
+    Result = Struct.new(:rows, :replacement, :taken, :unplaced, :exhausted, :inputs, :unproven, keyword_init: true)
 
     # What a board was built from, for showing beside it.
     #
@@ -180,9 +187,16 @@ module DraftTools
     # @param calibration [Hash{String => Array(Float, Float)}, nil] +"F"+, +"D"+ and +"G"+ =>
     #   +[intercept, slope]+ applied to blended points before values are computed; {CALIBRATION} for the
     #   fitted defaults, +nil+ (the default here) for none
+    # @param availability [Hash{Symbol => Numeric}, nil] what to do with a player the board cannot expect to play,
+    #   known at draft time from the season before (ADR 0074): +:unproven+ multiplies the points of a player
+    #   who has not played in the seasons it looks at, as +{unproven: 0.5, seen_in: :history}+ (a number from 0 to 1;
+    #   +:seen_in+ is required: +:history+ cuts only a player with no game in the three seasons before, +:last_season+
+    #   also one who missed just last year, which ADR 0041 argues against; {Web::ReviewSource} decides who counts as seen);
+    #   applied after calibration, to positive points only; +nil+ (the default here) for none. It does
+    #   nothing when +build+ is given no +seen+ (a season ESPN doesn't keep).
     # @raise [ArgumentError] for an unknown game, no teams, or no starting slots
     def initialize(settings, missed_games: nil, goalie_roles: GOALIE_ROLES, cap_multiple: DEFAULT_CAP_MULTIPLE,
-      season_games: {}, calibration: nil)
+      season_games: {}, calibration: nil, availability: nil)
       @game = game_of(settings[:game])
       @teams = Integer(settings.fetch(:size))
       raise ArgumentError, "a league needs at least one team" unless teams.positive?
@@ -198,6 +212,16 @@ module DraftTools
       @cap_multiple = cap_multiple
       @season_games = season_games
       @calibration = calibration
+      @availability = availability
+      if availability
+        unknown = availability.keys - AVAILABILITY_KEYS
+        raise ArgumentError, "unknown availability option #{unknown.first.inspect}" if unknown.any?
+        raise ArgumentError, "availability[:unproven] must be between 0 and 1" unless (0..1).cover?(availability.fetch(:unproven, 1))
+        unless AVAILABILITY_SEEN_IN.include?(availability[:seen_in])
+          raise ArgumentError, "availability[:seen_in] must be one of #{AVAILABILITY_SEEN_IN.join(", ")}, so the choice is explicit " \
+            "(:last_season also cuts a veteran who missed a year; ADR 0041, ADR 0074); got #{availability[:seen_in].inspect}"
+        end
+      end
     end
 
     # Positions: starting slots that hold one kind of player.
@@ -273,11 +297,16 @@ module DraftTools
     #   shown
     # @param goalie_seasons [Array<GoalieSeason>] every NHL goalie's seasons ({.goalie_seasons}), so a
     #   goalie's role is read against his teammates; without them roles come from share alone
+    # @param seen [#include?, nil] IDs of players who played in the seasons the +availability:+ option looks
+    #   at; a player not in it is cut. +nil+ or empty (a season ESPN doesn't keep) cuts nobody
     # @return [Result]
     # @raise [PoolTooSmall] if fewer players can be placed than the league has roster spots
-    def build(blended, eligibility:, history: [], goalie_seasons: [])
+    def build(blended, eligibility:, history: [], goalie_seasons: [], seen: nil)
       raw = blended.to_h { [it.player_id, it.projected_points] }
       blended = calibrate(blended, eligibility)
+      before = blended
+      blended = discount_unavailable(blended, seen) if @availability && seen&.any?
+      cut = before.zip(blended).filter_map { |a, b| a.player_id unless a.equal?(b) }
       placed, unplaced = blended.partition { |b| eligible_positions(eligibility[b.player_id]).any? }
       spots = teams * (starting_slots.values.sum + bench)
       if placed.size < spots
@@ -298,7 +327,7 @@ module DraftTools
         taken: roster.values.tally.then { |t| positions.to_h { [it, t.fetch(it, 0)] } },
         unplaced: unplaced.map(&:player_id),
         exhausted: positions.reject { |pos| players.any? { !roster.key?(it.player_id) && eligibility[it.player_id].include?(pos) } },
-        inputs: self.class.inputs(blended))
+        inputs: self.class.inputs(blended), unproven: cut)
     end
 
     # One goalie's roles and flags by season, read the way {#build} reads them, for pages that look
@@ -331,6 +360,18 @@ module DraftTools
           intercept + slope * player.projected_points if intercept
         end
         scaled.empty? ? player : player.dup.tap { it.projected_points = scaled.max }
+      end
+    end
+
+    # Points of a player not in +seen+, scaled by the +:unproven+ factor; everyone else untouched.
+    def discount_unavailable(blended, seen)
+      factor = @availability[:unproven]
+      return blended unless factor
+
+      blended.map do |player|
+        next player if seen.include?(player.player_id) || !player.projected_points.positive?
+
+        player.dup.tap { it.projected_points = player.projected_points * factor }
       end
     end
 
