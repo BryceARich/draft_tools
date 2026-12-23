@@ -43,4 +43,27 @@ RSpec.describe DraftTools::Web::BacktestReport do
     expect(described_class.new(backtest, names: {}, teams: {}, game: :hockey).lineup?).to be(false)
     expect(described_class.new(backtest, names: {}, teams: {}).lineup?).to be(false)
   end
+
+  describe "counting teams beaten for football (ADR 0101)" do
+    # One team: the real picks are two QBs (190 picked, 100 in the lineup); our board takes the better QB
+    # then RB/WR depth, so it loses on pick total (170) and wins on the best lineup (120).
+    let(:shaped) do
+      DraftTools::Backtest.new(picks: [pick_class.new(1, 1, 1), pick_class.new(2, 1, 2)],
+        board: [line_class.new(1, 60.0, 300.0), line_class.new(2, 50.0, 290.0), line_class.new(3, 80.0, 320.0), line_class.new(4, 10.0, 100.0)],
+        eligibility: {1 => %w[QB], 2 => %w[QB], 3 => %w[QB], 4 => %w[WR]}, points: {1 => 100, 2 => 90, 3 => 120, 4 => 50},
+        starting_slots: {"QB" => 1}, flex: {}, shape: [:skill_depth])
+    end
+
+    it "judges football on the best lineup" do
+      report = described_class.new(shaped, names: {}, teams: {}, game: :football)
+      expect(report.beaten_measure).to eq("best lineup")
+      expect([report.teams_beaten(:real), report.teams_beaten(:same)]).to eq([1, 1])
+    end
+
+    it "keeps judging hockey on the pick total" do
+      report = described_class.new(shaped, names: {}, teams: {}, game: :hockey)
+      expect(report.beaten_measure).to eq("pick total")
+      expect([report.teams_beaten(:real), report.teams_beaten(:same)]).to eq([0, 0])
+    end
+  end
 end

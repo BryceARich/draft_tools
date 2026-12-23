@@ -58,6 +58,11 @@ module DraftTools
         @lineup_summary ||= @backtest.league_summary(STRATEGIES.keys, lineup: true)
       end
 
+      # @return [Hash] as {#same_room_summary}, scoring each team's best lineup
+      def same_room_lineup_summary
+        @same_room_lineup_summary ||= @backtest.league_summary(%i[real ours], opponents: :ours, lineup: true)
+      end
+
       # @return [Hash] as {#summary}, leaving out players who missed time (under 80% of a full season)
       def healthy_summary
         @healthy_summary ||= @backtest.league_summary(STRATEGIES.keys, healthy: true)
@@ -93,11 +98,25 @@ module DraftTools
         end
       end
 
+      # How many teams our board beats in a room, on the measure the game is judged by: the pick total for
+      # hockey, the best lineup for football, where the board no longer takes bench QBs and so gives up
+      # pick total by design (ADR 0101).
+      #
       # @param room [Symbol] +:real+ or +:same+
-      # @return [Integer] how many teams our board beats on pick total in that room
+      # @return [Integer]
       def teams_beaten(room)
-        real, ours = (room == :same) ? %i[same_real same_ours] : %i[real ours]
-        team_rows.count { it.fetch(ours).round(1) > it.fetch(real).round(1) }
+        same = room == :same
+        by_team = if lineup?
+          (same ? same_room_lineup_summary : lineup_summary)[:by_team]
+        else
+          (same ? same_room_summary : summary)[:by_team]
+        end
+        @backtest.team_ids.count { by_team.fetch(:ours).fetch(it).round(1) > by_team.fetch(:real).fetch(it).round(1) }
+      end
+
+      # @return [String] what {#teams_beaten} counts
+      def beaten_measure
+        lineup? ? "best lineup" : "pick total"
       end
 
       # @param id [Integer] team ID

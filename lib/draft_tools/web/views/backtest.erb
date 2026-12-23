@@ -18,8 +18,11 @@
       <strong><%= format("%.1f", report.same_room_summary[:totals].fetch(:real)) %></strong>,
       our board <strong><%= format("%.1f", report.same_room_summary[:totals].fetch(:ours)) %></strong>.
       When a team's real pick is taken first, it takes our board's best player left for a slot it needs.</p>
+    <% if report.lineup? %>
+      <p class="note">For football our board takes only RB, WR and TE depth once the starters are in, so its league points fall by design (no bench QBs or kickers to count). Judge it by the best lineup (ADR 0101).</p>
+    <% end %>
     <h2>Every team, not only yours</h2>
-    <p class="note">Our board beats <strong><%= report.teams_beaten(:real) %></strong> of <%= report.team_rows.size %> teams on pick total in the real room and <strong><%= report.teams_beaten(:same) %></strong> in the same room. Your team is the hardest case, not the typical one.</p>
+    <p class="note">Our board beats <strong><%= report.teams_beaten(:real) %></strong> of <%= report.team_rows.size %> teams on <%= report.beaten_measure %> in the real room and <strong><%= report.teams_beaten(:same) %></strong> in the same room. Your team is the hardest case, not the typical one.</p>
     <table class="picks">
       <thead><tr><th scope="col" class="num">Draft position</th><th scope="col">Team</th><th scope="col" class="num">Real picks</th><th scope="col" class="num">Our board</th><th scope="col" class="num">Same room: real picks</th><th scope="col" class="num">Same room: our board</th></tr></thead>
       <tbody>

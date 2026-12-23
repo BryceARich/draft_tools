@@ -109,7 +109,7 @@ module DraftTools
         games = actual.filter_map { |line| [line.player_id, line.stats[GAMES_PLAYED_STAT.fetch(game)].to_f] if line.stats.key?(GAMES_PLAYED_STAT.fetch(game)) }.to_h
         backtest = Backtest.new(picks: draft.picks, board: board, eligibility: eligibility, points: points,
           starting_slots: slots, flex: value_board.flex_slots, games: games, season_games: SeasonGames.for(game, start),
-          position_limits: value_board.position_limits, shape: (game == :football) ? [:skill_depth] : [])
+          position_limits: value_board.position_limits, shape: Backtest::GAME_SHAPES.fetch(game))
         names = (projected_lines + past.flatten + actual).to_h { [it.player_id, it.full_name] }
         BacktestReport.new(backtest, names: names, teams: settings[:teams].to_h { [it[:id], it[:name]] }, game: game)
       end

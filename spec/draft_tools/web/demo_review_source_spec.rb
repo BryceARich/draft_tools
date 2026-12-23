@@ -54,6 +54,8 @@ RSpec.describe DraftTools::Web::DemoReviewSource do
       report = source.backtest(:football, 2001, season: 2025)
       expect(report.summary[:totals].fetch(:ours)).to be_positive
       expect(report.views).not_to be_empty
+      expect(report.backtest.options.fetch(:shape)).to eq([:skill_depth])
+      expect(source.backtest(:hockey, 1001, season: 2026).backtest.options.fetch(:shape)).to eq([])
     end
   end
 end

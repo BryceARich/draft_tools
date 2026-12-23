@@ -48,6 +48,9 @@ module DraftTools
     # a kicker or a defense.
     SHAPES = %i[goalies_first no_depth_defense skill_depth].freeze
 
+    # The drafting shape each game's backtest uses for +:ours+ (ADR 0101): football benches RB/WR/TE depth only.
+    GAME_SHAPES = {hockey: [].freeze, football: %i[skill_depth].freeze}.freeze
+
     # The football positions worth benching (ADR 0101): the ones a flex slot takes.
     SKILL_DEPTH = %w[RB WR TE].freeze
 
