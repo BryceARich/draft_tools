@@ -254,9 +254,11 @@ module DraftTools
     # Run 3: every team drafts with one strategy.
     #
     # @param strategy [Symbol]
+    # @param lineup [Boolean] score each team's best lineup ({#lineup_total}) instead of its pick total
     # @return [Hash] +:totals+ team ID => points, +:league+ their sum
-    def everyone(strategy)
-      totals = run(strategy).transform_values { total(it) }
+    def everyone(strategy, lineup: false)
+      score = lineup ? method(:lineup_total) : method(:total)
+      totals = run(strategy).transform_values { score.call(it) }
       {totals: totals, league: totals.values.sum}
     end
 

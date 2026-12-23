@@ -33,7 +33,7 @@
         <% end %>
       </tbody>
     </table>
-    <p class="note">If every team drafted this way instead:
+    <p class="note">If every team drafted this way instead (<%= report.beaten_measure %>):
       <% report.everyone.each do |key, total| %><%= DraftTools::Web::BacktestReport::STRATEGIES.fetch(key).downcase %> <strong><%= format("%.1f", total) %></strong>; <% end %></p>
     <table class="picks">
       <thead><tr><th scope="col">Pick</th><th scope="col">Team</th><th scope="col">Taken</th><th scope="col">Best overall left</th><th scope="col">Best for each open slot</th></tr></thead>

@@ -60,6 +60,15 @@ RSpec.describe DraftTools::Web::BacktestReport do
       expect([report.teams_beaten(:real), report.teams_beaten(:same)]).to eq([1, 1])
     end
 
+    it "scores the team table and the everyone line by best lineup for football, pick total for hockey" do
+      football = described_class.new(shaped, names: {}, teams: {}, game: :football)
+      expect(football.team_rows.first).to include(real: 100.0, ours: 120.0, same_real: 100.0, same_ours: 120.0)
+      expect(football.everyone.fetch(:ours)).to eq(120.0)
+      hockey = described_class.new(shaped, names: {}, teams: {}, game: :hockey)
+      expect(hockey.team_rows.first).to include(real: 190.0, ours: 170.0)
+      expect(hockey.everyone.fetch(:ours)).to eq(170.0)
+    end
+
     it "keeps judging hockey on the pick total" do
       report = described_class.new(shaped, names: {}, teams: {}, game: :hockey)
       expect(report.beaten_measure).to eq("pick total")

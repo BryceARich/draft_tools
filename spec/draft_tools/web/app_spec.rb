@@ -398,14 +398,14 @@ RSpec.describe DraftTools::Web::App, "backtest page" do
     football_id = source.leagues(:football, season: 2025).first.fetch(:league_id)
     get "/leagues/football/#{football_id}/backtest?season=2025"
     body = last_response.body
-    expect(body).to include("league points fall by design", "teams on best lineup", "(best lineup)",
+    expect(body).to include("league points fall by design", "teams on best lineup", "(best lineup)", "instead (best lineup)",
       "scores each team by <strong>best lineup</strong>")
     expect(body).not_to include("pick total")
   end
 
   it "scores a hockey backtest by pick total throughout" do
     get "/leagues/hockey/#{league_id}/backtest"
-    expect(last_response.body).to include("teams on pick total", "(pick total)", "scores each team by <strong>pick total</strong>")
+    expect(last_response.body).to include("teams on pick total", "(pick total)", "instead (pick total)", "scores each team by <strong>pick total</strong>")
     expect(last_response.body).not_to include("league points fall by design")
   end
 

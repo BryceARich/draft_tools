@@ -79,7 +79,7 @@ module DraftTools
         picks = draft(data).picks
         backtest = Backtest.new(picks: picks, board: board, eligibility: players.to_h { [it[:player_id], [it[:position]]] },
           points: players.to_h { [it[:player_id], it[:points]] }, starting_slots: (game == :football) ? FOOTBALL_BACKTEST_SLOTS : BACKTEST_SLOTS, flex: {},
-          shape: Backtest::GAME_SHAPES.fetch(game, []))
+          shape: Backtest::GAME_SHAPES.fetch(game))
         BacktestReport.new(backtest, names: players.to_h { [it[:player_id], it[:name]] },
           teams: data[:teams].to_h { [it[:id], it[:name]] }, game: game)
       end

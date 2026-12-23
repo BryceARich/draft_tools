@@ -68,9 +68,9 @@ module DraftTools
         @healthy_summary ||= @backtest.league_summary(STRATEGIES.keys, healthy: true)
       end
 
-      # @return [Hash{Symbol => Float}] league total when every team uses the strategy ({Backtest#everyone})
+      # @return [Hash{Symbol => Float}] league total when every team uses the strategy ({Backtest#everyone}), scored by {#beaten_measure}
       def everyone
-        @everyone ||= %i[ours best_overall highest_drafted].to_h { [it, @backtest.everyone(it)[:league]] }
+        @everyone ||= %i[ours best_overall highest_drafted].to_h { [it, @backtest.everyone(it, lineup: lineup?)[:league]] }
       end
 
       # @return [Array<Backtest::PickView>] the real picks
