@@ -37,7 +37,8 @@ draft, so the board never trusts it silently.
 - **The newest read of ESPN's order wins.** A data refresh that began before a Refresh order and finished after it
   does not put the older order back; a refresh in which ESPN had none or couldn't be read keeps the earlier ESPN
   order and says the order was not refreshed.
-- A failed save (a full disk) shows a message on the board, and changes nothing.
+- A failed save (a full disk) shows a message on the board: the order buttons save before changing anything, so
+  nothing changes; for the other buttons the message says the change was made but not saved.
 - A banner always says which order is in use and when it was read. For football it also says: "For football, ESPN's order matched the real first round in the two league-seasons checked after their drafts; what it holds before the draw is unchecked."
 - A Refresh order that finds no order, or can't read it, is noted on the board too, so the banner doesn't keep
   saying the order was never asked for.

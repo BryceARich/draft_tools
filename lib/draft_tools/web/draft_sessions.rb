@@ -298,12 +298,13 @@ module DraftTools
       end
 
       # Notes that ESPN was asked for the order and gave none, or couldn't be read, so the banner says why the
-      # board is on the team list. The order and the picks don't change. Skipped if a newer read is held.
+      # board is on the team list. The order and the picks don't change. Skipped if a newer read is held, or if an ESPN order is held (its read time must stay).
       def record_order_read(session, status, asked)
         @lock.synchronize do
           snapshot = session.draft.snapshot
           current = parse_time(snapshot.order_read_at)
           return if current && current > asked
+          return if snapshot.espn_order # the time it holds is when that order was read; a failed ask must not replace it
 
           noted = snapshot.with_order_state(order_read: status, order_read_at: asked.utc.iso8601)
           session.draft = LiveDraft.new(noted).tap { restore(it, session.draft.picks.map(&:player_id)) }

@@ -286,6 +286,22 @@ RSpec.describe DraftTools::Web::DraftSessions, "#refresh" do
       expect(session.draft.snapshot.order_source).to eq(:team_list)
     end
 
+    it "leaves the read time of a held ESPN order alone when a later Refresh order fails or finds none" do
+      session
+      source.order = espn_order([2, 1])
+      sessions.refresh_order(session, :hockey, league, 2027)
+      held = session.draft.snapshot.order_read_at
+      source.order = nil
+      expect { sessions.refresh_order(session, :hockey, league, 2027) }.to raise_error(ArgumentError)
+      source.order_error = SportsIngest::AuthError.new("no", source: :espn)
+      expect { sessions.refresh_order(session, :hockey, league, 2027) }.to raise_error(ArgumentError)
+      expect([session.draft.snapshot.order_read, session.draft.snapshot.order_read_at]).to eq([:ok, held])
+      source.order_error = nil
+      source.queue = [read_snapshot(:ok, order: [1, 2], at: Time.parse(held) + 5)] # a newer order from Refresh data is kept
+      sessions.refresh(session, :hockey, league, 2027).join
+      expect(session.draft.snapshot.order).to eq([1, 2])
+    end
+
     it "says a failed order read was a failed read, not 'no order'" do
       session
       source.queue = [read_snapshot(:failed)]
