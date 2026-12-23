@@ -42,7 +42,14 @@ module DraftTools
     # slots before anything else; +:no_depth_defense+ takes a defenseman past the starting defense slots
     # only when his projected points beat every other player left (a defenseman's value over his own replacement
     # level can be higher than a forward's points).
-    SHAPES = %i[goalies_first no_depth_defense].freeze
+    #
+    # Football (ADR 0101): +:skill_depth+ takes a player who plays none of {SKILL_DEPTH} only while a starting
+    # slot is open that he can fill, so past the starters the bench is RB, WR and TE depth, not a second QB,
+    # a kicker or a defense.
+    SHAPES = %i[goalies_first no_depth_defense skill_depth].freeze
+
+    # The football positions worth benching (ADR 0101): the ones a flex slot takes.
+    SKILL_DEPTH = %w[RB WR TE].freeze
 
     # The share of a full season a player must play to count as healthy in the +healthy+ totals (ADR 0045).
     HEALTHY_SHARE = 0.8
@@ -480,7 +487,17 @@ module DraftTools
         best_other = left.reject { defense?(it.player_id) }.map(&:projected_points).max
         left.each { rules_out[it.player_id] = true if defense?(it.player_id) && best_other && it.projected_points <= best_other }
       end
+      if @shape.include?(:skill_depth)
+        open = open_slots(roster)
+        left.each { rules_out[it.player_id] = true if depth_only_past_starters?(it.player_id, open) }
+      end
       rules_out.empty? ? taken : taken.merge(rules_out)
+    end
+
+    # A player who plays no {SKILL_DEPTH} position and has no open starting slot to fill (a flex slot such as
+    # +OP+ counts), so taking him would only fill the bench.
+    def depth_only_past_starters?(id, open)
+      (positions_of(id) & SKILL_DEPTH).empty? && open.none? { fits_slot?(id, it) }
     end
 
     def goalie?(id)

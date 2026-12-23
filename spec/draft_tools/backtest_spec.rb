@@ -375,6 +375,41 @@ RSpec.describe DraftTools::Backtest, "totals without missed time" do
     end
   end
 
+  describe "football +:skill_depth+ shape (ADR 0101)" do
+    # One team picks six times. Players 1-2 are QBs (the second of higher value than any depth), 3 a kicker,
+    # 4-6 RB, WR and TE. One QB, one RB and one K start; "OP" takes a QB too when the league has it.
+    let(:eligibility) do
+      {1 => %w[QB OP BE], 2 => %w[QB OP BE], 3 => %w[K BE], 4 => %w[RB FLEX BE], 5 => %w[WR FLEX BE], 6 => %w[TE FLEX BE]}
+    end
+    let(:board) do
+      [Line.new(1, 90.0, 300.0), Line.new(2, 80.0, 280.0), Line.new(3, 40.0, 140.0), Line.new(4, 30.0, 200.0),
+        Line.new(5, 25.0, 190.0), Line.new(6, 20.0, 150.0)]
+    end
+    let(:picks) { (1..6).map { Pick.new(it, 1, it) } }
+
+    def football(shape, slots, flex: {})
+      described_class.new(picks: picks, board: board, eligibility: eligibility, points: {}, starting_slots: slots,
+        flex: flex, shape: shape).run(:ours).fetch(1).map(&:player_id)
+    end
+
+    it "benches RB, WR and TE depth, not a second QB or a kicker, once the starters are in" do
+      slots = {"QB" => 1, "RB" => 1, "K" => 1}
+      expect(football([], slots)).to eq([1, 3, 4, 2, 5, 6]) # the open slots first, then the best value: the bench QB
+      expect(football([:skill_depth], slots)).to eq([1, 3, 4, 5, 6, 2])
+    end
+
+    it "still takes a QB for an open flex slot that fits him" do
+      slots = {"QB" => 1, "OP" => 1, "RB" => 1, "K" => 1}
+      expect(football([:skill_depth], slots, flex: {"OP" => %w[QB RB WR TE]}).first(2)).to eq([1, 2])
+    end
+
+    it "takes a QB or kicker when no RB, WR or TE is left" do
+      only = described_class.new(picks: [Pick.new(1, 1, 1), Pick.new(2, 1, 2)], board: board.first(2),
+        eligibility: eligibility, points: {}, starting_slots: {"QB" => 1}, flex: {}, shape: [:skill_depth])
+      expect(only.run(:ours).fetch(1).map(&:player_id)).to eq([1, 2])
+    end
+  end
+
   describe "tiers ranking" do
     # Two centres of nearly equal value and two defensemen, one far better than the other. Team 1 picks
     # first and fourth, so two picks pass before its turn.
